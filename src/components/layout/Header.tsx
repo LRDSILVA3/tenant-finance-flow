@@ -29,30 +29,32 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { 
-  Building2, 
-  Globe, 
-  Plus, 
-  LogOut, 
-  User, 
-  Loader2, 
-  Sparkles, 
-  Bell, 
-  AlertTriangle, 
-  Clock, 
-  Calendar, 
-  Check, 
-  CheckCheck, 
+import {
+  Building2,
+  Globe,
+  Plus,
+  LogOut,
+  User,
+  Loader2,
+  Sparkles,
+  Bell,
+  AlertTriangle,
+  Clock,
+  Calendar,
+  Check,
+  CheckCheck,
   X,
   Sun,
   Moon,
   Smartphone,
-  BookOpen
+  BookOpen,
+  Gift
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
+import { ReferralProgramDialog } from '@/components/referrals/ReferralProgramDialog';
 
 const languageLabels: Record<Language, string> = {
   pt: 'Português',
@@ -73,12 +75,12 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({ onViewChange, onStartTour, onOpenTutorials }) => {
-  const { 
-    language, 
-    setLanguage, 
-    clients, 
-    currentClient, 
-    setCurrentClient, 
+  const {
+    language,
+    setLanguage,
+    clients,
+    currentClient,
+    setCurrentClient,
     addClient,
     loadingClients,
     signOut,
@@ -91,7 +93,7 @@ export const Header: React.FC<HeaderProps> = ({ onViewChange, onStartTour, onOpe
     markNotificationAsRead,
     markAllNotificationsAsRead,
     clearNotification,
-    t 
+    t
   } = useFinance();
 
   const { theme, setTheme, resolvedTheme } = useTheme();
@@ -99,6 +101,7 @@ export const Header: React.FC<HeaderProps> = ({ onViewChange, onStartTour, onOpe
 
   const [isAddClientOpen, setIsAddClientOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isReferralOpen, setIsReferralOpen] = useState(false);
   const [newClientName, setNewClientName] = useState('');
   const [newClientTaxId, setNewClientTaxId] = useState('');
   const [whatsappNumber, setWhatsappNumber] = useState(userProfile?.whatsappNumber || '');
@@ -137,7 +140,7 @@ export const Header: React.FC<HeaderProps> = ({ onViewChange, onStartTour, onOpe
 
   const handleAddClient = async () => {
     if (!newClientName.trim()) return;
-    
+
     setAddingClient(true);
     await addClient({
       name: newClientName.trim(),
@@ -155,7 +158,7 @@ export const Header: React.FC<HeaderProps> = ({ onViewChange, onStartTour, onOpe
       // 1. Atualizar WhatsApp se modificado
       const cleanNumber = whatsappNumber.replace(/\D/g, '');
       const originalNumber = userProfile?.whatsappNumber || '';
-      
+
       if (cleanNumber !== originalNumber) {
         await updateProfile({ whatsappNumber: cleanNumber || undefined });
       }
@@ -277,9 +280,9 @@ export const Header: React.FC<HeaderProps> = ({ onViewChange, onStartTour, onOpe
             {/* Sino de Notificações */}
             <Popover>
               <PopoverTrigger asChild>
-                <Button 
-                  variant="ghost" 
-                  size="icon" 
+                <Button
+                  variant="ghost"
+                  size="icon"
                   data-tour="notifications-bell"
                   className="relative hover:bg-muted/60 transition-all rounded-full duration-300 h-8 w-8 sm:h-9 sm:w-9 shrink-0"
                   title="Notificações"
@@ -299,9 +302,9 @@ export const Header: React.FC<HeaderProps> = ({ onViewChange, onStartTour, onOpe
                     <Bell className="h-4 w-4 text-primary" /> Notificações
                   </span>
                   {unreadNotificationsCount > 0 && (
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       onClick={markAllNotificationsAsRead}
                       className="h-7 text-[10px] px-2 text-primary hover:text-primary-hover font-medium flex items-center gap-1"
                     >
@@ -309,7 +312,7 @@ export const Header: React.FC<HeaderProps> = ({ onViewChange, onStartTour, onOpe
                     </Button>
                   )}
                 </div>
-                
+
                 {/* List */}
                 <div className="max-h-[300px] overflow-y-auto divide-y divide-border/60">
                   {notifications.length === 0 ? (
@@ -335,10 +338,10 @@ export const Header: React.FC<HeaderProps> = ({ onViewChange, onStartTour, onOpe
                         Icon = Calendar;
                         iconColor = "text-purple-500 bg-purple-500/10";
                       }
-                      
+
                       return (
-                        <div 
-                          key={n.id} 
+                        <div
+                          key={n.id}
                           className={cn(
                             "p-3 flex items-start gap-3 hover:bg-muted/40 transition-colors relative group",
                             !n.read && "bg-primary/5/30"
@@ -358,7 +361,7 @@ export const Header: React.FC<HeaderProps> = ({ onViewChange, onStartTour, onOpe
                               {new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(n.date))}
                             </span>
                           </div>
-                          
+
                           {/* Actions overlay */}
                           <div className="absolute right-2 top-2 flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
                             {!n.read && (
@@ -387,13 +390,13 @@ export const Header: React.FC<HeaderProps> = ({ onViewChange, onStartTour, onOpe
                     })
                   )}
                 </div>
-                
+
                 {/* Footer */}
                 {onViewChange && (
                   <div className="border-t p-2 text-center bg-muted/10">
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       className="w-full text-xs text-primary hover:text-primary-hover font-semibold py-1 h-8"
                       onClick={() => onViewChange('notifications')}
                     >
@@ -519,6 +522,10 @@ export const Header: React.FC<HeaderProps> = ({ onViewChange, onStartTour, onOpe
                     Central de Tutoriais
                   </DropdownMenuItem>
                 )}
+                <DropdownMenuItem onClick={() => setIsReferralOpen(true)} className="font-medium text-emerald-600 dark:text-emerald-400">
+                  <Gift className="mr-2 h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  Indique e Ganhe
+                </DropdownMenuItem>
                 {onStartTour && (
                   <DropdownMenuItem onClick={onStartTour}>
                     <Sparkles className="mr-2 h-4 w-4 text-amber-500" />
@@ -587,7 +594,7 @@ export const Header: React.FC<HeaderProps> = ({ onViewChange, onStartTour, onOpe
 
             <div className="border-t border-border/60 my-2 pt-4 space-y-4">
               <h4 className="text-sm font-semibold text-foreground">Alterar Senha</h4>
-              
+
               {/* Nova Senha */}
               <div className="space-y-2">
                 <Label htmlFor="new-password">Nova Senha</Label>
@@ -683,6 +690,8 @@ export const Header: React.FC<HeaderProps> = ({ onViewChange, onStartTour, onOpe
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ReferralProgramDialog open={isReferralOpen} onOpenChange={setIsReferralOpen} />
     </header>
   );
 };

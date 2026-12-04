@@ -5,10 +5,11 @@ import { Plan } from '@/types/finance';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Check, Loader2, Sparkles, ShieldCheck, XCircle, CreditCard } from 'lucide-react';
+import { Check, Loader2, Sparkles, ShieldCheck, XCircle, CreditCard, Gift } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { PaymentModal } from './PaymentModal';
+import { ReferralProgramDialog } from '@/components/referrals/ReferralProgramDialog';
 import { 
   AlertDialog, 
   AlertDialogAction, 
@@ -29,6 +30,7 @@ export const SubscriptionTab: React.FC = () => {
 
   const [selectedPlan, setSelectedPlan] = React.useState<Plan | null>(null);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = React.useState(false);
+  const [isReferralOpen, setIsReferralOpen] = React.useState(false);
 
   if (!currentClient) return null;
 
@@ -277,7 +279,35 @@ export const SubscriptionTab: React.FC = () => {
         })}
       </div>
 
+      <Card className="border-emerald-200 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/20">
+        <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 shrink-0">
+              <Gift className="h-5 w-5" />
+            </div>
+            <div>
+              <h4 className="font-semibold text-sm text-foreground">
+                Indique amigos e ganhe meses grátis no Previna
+              </h4>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Seu amigo ganha 22 dias grátis para testar e você ganha 1 mensalidade grátis a cada indicação que assinar.
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            className="shrink-0 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 gap-2"
+            onClick={() => setIsReferralOpen(true)}
+          >
+            <Gift className="h-4 w-4" />
+            Abrir Painel Indique e Ganhe
+          </Button>
+        </CardContent>
+      </Card>
+
       <PaymentModal plan={selectedPlan} isOpen={isPaymentModalOpen} onClose={() => setIsPaymentModalOpen(false)} />
+      <ReferralProgramDialog open={isReferralOpen} onOpenChange={setIsReferralOpen} />
     </div>
   );
 };

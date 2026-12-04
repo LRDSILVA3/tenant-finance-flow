@@ -1,28 +1,29 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useSubscription } from '@/contexts/SubscriptionContext';
 import { supabase } from '@/integrations/supabase/client';
-import { 
-  AreaChart, 
-  Area, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip as RechartsTooltip, 
-  ResponsiveContainer 
+import { saveReferralCodeToStorage } from '@/utils/referralUtils';
+import {
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip as RechartsTooltip,
+  ResponsiveContainer
 } from 'recharts';
-import { 
-  ArrowRight, 
-  BarChart3, 
-  ShieldCheck, 
-  Wallet, 
-  Sparkles, 
-  CheckCircle2, 
-  ChevronDown, 
-  Check, 
+import {
+  ArrowRight,
+  BarChart3,
+  ShieldCheck,
+  Wallet,
+  Sparkles,
+  CheckCircle2,
+  ChevronDown,
+  Check,
   X,
-  Star, 
+  Star,
   HelpCircle,
   MessageSquare,
   Users,
@@ -94,6 +95,7 @@ const previewChartData = [
 
 export default function Landing() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { plans: dbPlans } = useSubscription();
   const [openFaq, setOpenFaq] = React.useState<number | null>(null);
   const [isMounted, setIsMounted] = React.useState(false);
@@ -101,6 +103,13 @@ export default function Landing() {
   React.useEffect(() => {
     setIsMounted(true);
   }, []);
+
+  React.useEffect(() => {
+    const refParam = searchParams.get('ref');
+    if (refParam) {
+      saveReferralCodeToStorage(refParam);
+    }
+  }, [searchParams]);
 
   const toggleFaq = (index: number) => {
     setOpenFaq(openFaq === index ? null : index);
@@ -240,21 +249,21 @@ export default function Landing() {
           {/* Decorative glowing backdrops */}
           <div className="absolute top-0 left-1/4 w-[300px] h-[300px] bg-primary/10 blur-[100px] rounded-full -z-10" />
           <div className="absolute top-1/3 right-1/4 w-[250px] h-[250px] bg-indigo-500/10 blur-[90px] rounded-full -z-10" />
-          
+
           <div className="container mx-auto px-4 sm:px-6 text-center">
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs sm:text-sm font-semibold mb-6 animate-fade-in">
               <Sparkles className="h-4 w-4 text-primary" />
               <span>Gestão Inteligente & Automação Financeira</span>
             </div>
-            
+
             <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight max-w-4xl mx-auto mb-6 text-foreground leading-tight">
               O controle financeiro que a sua empresa <span className="bg-clip-text text-transparent bg-gradient-to-r from-primary to-indigo-600">merece ter</span>
             </h1>
-            
+
             <p className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto mb-10 leading-relaxed">
               Simplifique o fluxo de caixa, organize comissões de colaboradores, receba pagamentos recorrentes e automatize lançamentos de forma simples e rápida.
             </p>
-            
+
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
               <Button size="lg" className="h-14 px-8 text-base font-semibold bg-primary hover:bg-primary/95 text-primary-foreground shadow-xl shadow-primary/25 group transition-all" onClick={() => navigate('/onboarding')}>
                 Experimentar 7 dias grátis
@@ -267,7 +276,7 @@ export default function Landing() {
                 Ver Planos & Preços
               </Button>
             </div>
-            
+
             {/* Interactive Dashboard Preview */}
             <div className="mt-20 mx-auto max-w-5xl bg-card/80 backdrop-blur-sm rounded-2xl shadow-2xl border border-border/80 overflow-hidden flex flex-col relative z-10 transition-all hover:border-primary/30">
               <div className="h-12 bg-muted/30 border-b flex items-center px-4 gap-2">
@@ -293,61 +302,61 @@ export default function Landing() {
                     <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808008_1px,transparent_1px),linear-gradient(to_bottom,#80808008_1px,transparent_1px)] bg-[size:20px_20px] pointer-events-none"></div>
                     {isMounted ? (
                       <ResponsiveContainer width="100%" height={200} minWidth={100}>
-                      <AreaChart data={previewChartData} margin={{ top: 10, right: 5, left: -25, bottom: 0 }}>
-                        <defs>
-                          <linearGradient id="colorIncome" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#10b981" stopOpacity={0.2}/>
-                            <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
-                          </linearGradient>
-                          <linearGradient id="colorExpense" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#ef4444" stopOpacity={0.2}/>
-                            <stop offset="95%" stopColor="#ef4444" stopOpacity={0}/>
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.05)" />
-                        <XAxis 
-                          dataKey="month" 
-                          axisLine={false} 
-                          tickLine={false}
-                          tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 10 }}
-                        />
-                        <YAxis 
-                          axisLine={false} 
-                          tickLine={false}
-                          tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 10 }}
-                          tickFormatter={(v) => `R$ ${v/1000}k`}
-                        />
-                        <RechartsTooltip
-                          contentStyle={{
-                            backgroundColor: 'rgba(15, 23, 42, 0.95)',
-                            border: '1px solid rgba(255, 255, 255, 0.1)',
-                            borderRadius: '8px',
-                            fontSize: '11px',
-                          }}
-                          formatter={(value: number, name: string) => [
-                            `R$ ${value.toLocaleString('pt-BR')}`,
-                            name === 'income' ? 'Receitas' : 'Despesas'
-                          ]}
-                        />
-                        <Area 
-                          type="monotone"
-                          dataKey="income" 
-                          name="income"
-                          stroke="#10b981" 
-                          strokeWidth={2}
-                          fillOpacity={1}
-                          fill="url(#colorIncome)"
-                        />
-                        <Area 
-                          type="monotone"
-                          dataKey="expense" 
-                          name="expense"
-                          stroke="#ef4444" 
-                          strokeWidth={2}
-                          fillOpacity={1}
-                          fill="url(#colorExpense)"
-                        />
-                      </AreaChart>
+                        <AreaChart data={previewChartData} margin={{ top: 10, right: 5, left: -25, bottom: 0 }}>
+                          <defs>
+                            <linearGradient id="colorIncome" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="5%" stopColor="#10b981" stopOpacity={0.2} />
+                              <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                            </linearGradient>
+                            <linearGradient id="colorExpense" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="5%" stopColor="#ef4444" stopOpacity={0.2} />
+                              <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
+                            </linearGradient>
+                          </defs>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.05)" />
+                          <XAxis
+                            dataKey="month"
+                            axisLine={false}
+                            tickLine={false}
+                            tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 10 }}
+                          />
+                          <YAxis
+                            axisLine={false}
+                            tickLine={false}
+                            tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 10 }}
+                            tickFormatter={(v) => `R$ ${v / 1000}k`}
+                          />
+                          <RechartsTooltip
+                            contentStyle={{
+                              backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                              border: '1px solid rgba(255, 255, 255, 0.1)',
+                              borderRadius: '8px',
+                              fontSize: '11px',
+                            }}
+                            formatter={(value: number, name: string) => [
+                              `R$ ${value.toLocaleString('pt-BR')}`,
+                              name === 'income' ? 'Receitas' : 'Despesas'
+                            ]}
+                          />
+                          <Area
+                            type="monotone"
+                            dataKey="income"
+                            name="income"
+                            stroke="#10b981"
+                            strokeWidth={2}
+                            fillOpacity={1}
+                            fill="url(#colorIncome)"
+                          />
+                          <Area
+                            type="monotone"
+                            dataKey="expense"
+                            name="expense"
+                            stroke="#ef4444"
+                            strokeWidth={2}
+                            fillOpacity={1}
+                            fill="url(#colorExpense)"
+                          />
+                        </AreaChart>
                       </ResponsiveContainer>
                     ) : (
                       <div className="h-full w-full flex items-center justify-center text-xs text-muted-foreground animate-pulse">
@@ -357,12 +366,12 @@ export default function Landing() {
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                     <div className="bg-card border rounded-xl p-4 text-sm flex flex-col gap-1">
-                        <span className="text-muted-foreground text-xs font-medium">Total Recebido</span>
-                        <span className="font-bold text-xl text-emerald-500">R$ 28.450,00</span>
+                      <span className="text-muted-foreground text-xs font-medium">Total Recebido</span>
+                      <span className="font-bold text-xl text-emerald-500">R$ 28.450,00</span>
                     </div>
                     <div className="bg-card border rounded-xl p-4 text-sm flex flex-col gap-1">
-                        <span className="text-muted-foreground text-xs font-medium">Total Pago</span>
-                        <span className="font-bold text-xl text-red-500">R$ 14.120,00</span>
+                      <span className="text-muted-foreground text-xs font-medium">Total Pago</span>
+                      <span className="font-bold text-xl text-red-500">R$ 14.120,00</span>
                     </div>
                   </div>
                 </div>
@@ -483,9 +492,9 @@ export default function Landing() {
               <div className="flex-1 w-full max-w-md mx-auto relative">
                 <div className="absolute inset-0 bg-gradient-to-tr from-primary/10 to-indigo-500/10 blur-[80px] rounded-full -z-10" />
                 <div className="bg-gradient-to-br from-card to-muted p-8 rounded-3xl border shadow-xl flex flex-col items-center justify-center aspect-square transition-all hover:scale-105">
-                  <img 
-                    src="/logo.png" 
-                    alt="Previna" 
+                  <img
+                    src="/logo.png"
+                    alt="Previna"
                     className="w-3/5 h-auto object-contain drop-shadow-lg"
                     onError={(e) => {
                       (e.target as HTMLImageElement).src = 'https://placehold.co/600x600/f8fafc/0f172a?text=Previna';
@@ -513,8 +522,8 @@ export default function Landing() {
 
             <div className="grid md:grid-cols-3 gap-8 max-w-6xl mx-auto items-stretch">
               {displayedPlans.map((plan, index) => (
-                <div 
-                  key={index} 
+                <div
+                  key={index}
                   className={`bg-card rounded-3xl border flex flex-col relative transition-all duration-300 hover:shadow-xl ${plan.popular ? 'border-primary shadow-md scale-105 md:translate-y-[-8px] z-10' : 'border-border/80'}`}
                 >
                   {plan.popular && (
@@ -547,8 +556,8 @@ export default function Landing() {
                         </li>
                       ))}
                     </ul>
-                    <Button 
-                      onClick={() => navigate(`/onboarding?plan=${plan.name.toLowerCase()}`)} 
+                    <Button
+                      onClick={() => navigate(`/onboarding?plan=${plan.name.toLowerCase()}`)}
                       className={`w-full h-12 text-sm font-semibold rounded-xl ${plan.popular ? 'bg-primary hover:bg-primary/95 text-primary-foreground shadow-lg shadow-primary/20' : 'bg-secondary hover:bg-secondary/90 text-secondary-foreground'}`}
                     >
                       {plan.cta}
@@ -584,10 +593,10 @@ export default function Landing() {
                     </p>
                   </div>
                   <div className="flex items-center gap-4 mt-8 pt-4 border-t">
-                    <img 
-                      src={t.avatar} 
-                      alt={t.name} 
-                      className="w-12 h-12 rounded-full object-cover border" 
+                    <img
+                      src={t.avatar}
+                      alt={t.name}
+                      className="w-12 h-12 rounded-full object-cover border"
                       onError={(e) => {
                         (e.target as HTMLImageElement).src = 'https://placehold.co/150x150/f8fafc/0f172a?text=' + t.name.charAt(0);
                       }}
@@ -617,11 +626,11 @@ export default function Landing() {
               {faqs.map((faq, index) => {
                 const isOpen = openFaq === index;
                 return (
-                  <div 
-                    key={index} 
+                  <div
+                    key={index}
                     className="bg-card border rounded-2xl overflow-hidden transition-all duration-300"
                   >
-                    <button 
+                    <button
                       onClick={() => toggleFaq(index)}
                       className="w-full px-6 py-5 flex items-center justify-between text-left font-semibold text-foreground hover:text-primary transition-colors focus:outline-none"
                     >
@@ -631,7 +640,7 @@ export default function Landing() {
                       </span>
                       <ChevronDown className={`h-5 w-5 text-muted-foreground shrink-0 transition-transform duration-300 ${isOpen ? 'rotate-180 text-primary' : ''}`} />
                     </button>
-                    <div 
+                    <div
                       className={`px-6 overflow-hidden transition-all duration-300 ${isOpen ? 'pb-6 max-h-[500px] opacity-100' : 'max-h-0 opacity-0'}`}
                     >
                       <p className="text-sm text-muted-foreground leading-relaxed pt-2 border-t border-border/40">
@@ -650,7 +659,7 @@ export default function Landing() {
           {/* Subtle grid background pattern */}
           <div className="absolute inset-0 bg-[linear-gradient(to_right,#ffffff0c_1px,transparent_1px),linear-gradient(to_bottom,#ffffff0c_1px,transparent_1px)] bg-[size:32px_32px]"></div>
           <div className="absolute top-1/2 left-1/2 translate-x-[-50%] translate-y-[-50%] w-[600px] h-[600px] bg-white/5 blur-[120px] rounded-full -z-10" />
-          
+
           <div className="container mx-auto px-4 sm:px-6 text-center relative z-10">
             <h2 className="text-3xl md:text-5xl font-extrabold mb-6 tracking-tight">Simplifique a gestão financeira hoje mesmo</h2>
             <p className="text-primary-foreground/90 text-lg md:text-xl max-w-2xl mx-auto mb-10 leading-relaxed">

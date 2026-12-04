@@ -5,11 +5,19 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Loader2, Check, CreditCard, Sparkles, Building2, Mail, Lock, QrCode } from 'lucide-react';
+import { Loader2, Check, CreditCard, Sparkles, Building2, Mail, Lock, QrCode, Gift } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { useSubscription } from '@/contexts/SubscriptionContext';
+import {
+  getReferralCodeFromStorage,
+  saveReferralCodeToStorage,
+  clearReferralCodeFromStorage,
+  normalizeReferralCode,
+  TRIAL_DAYS_REFERRAL_BONUS,
+  TRIAL_DAYS_WITH_REFERRAL,
+} from '@/utils/referralUtils';
 
 export default function Onboarding() {
   const navigate = useNavigate();
@@ -66,6 +74,60 @@ export default function Onboarding() {
   const [qrCode, setQrCode] = useState<string | null>(null);
   const [qrCodeUrl, setQrCodeUrl] = useState<string | null>(null);
   const [showPixStep, setShowPixStep] = useState(false);
+
+  // Referral tracking state
+  const refParam = searchParams.get('ref');
+  const [referralCode, setReferralCode] = useState<string | null>(() => {
+    const paramCode = normalizeReferralCode(searchParams.get('ref'));
+    if (paramCode) return paramCode;
+    return getReferralCodeFromStorage();
+  });
+  const [referrerName, setReferrerName] = useState<string | null>(null);
+
+  useEffect(() => {
+    const paramCode = normalizeReferralCode(refParam);
+    if (paramCode) {
+      saveReferralCodeToStorage(paramCode);
+      setReferralCode(paramCode);
+    }
+  }, [refParam]);
+
+  useEffect(() => {
+    let active = true;
+    const validateCode = async () => {
+      if (!referralCode) {
+        setReferrerName(null);
+        return;
+      }
+      try {
+        const { data, error } = await (supabase.rpc as any)('validate_referral_code', { p_code: referralCode });
+        if (!error && Array.isArray(data) && data.length > 0 && active) {
+          setReferrerName(data[0].referrer_name);
+        } else if (active) {
+          setReferrerName(null);
+        }
+      } catch {
+        if (active) setReferrerName(null);
+      }
+    };
+    validateCode();
+    return () => { active = false; };
+  }, [referralCode]);
+
+  const registerReferralIfNeeded = async (createdClientId?: string) => {
+    if (!createdClientId || !referralCode) return;
+    try {
+      await (supabase.rpc as any)('register_referral_signup', {
+        p_referred_client_id: createdClientId,
+        p_referral_code: referralCode,
+        p_referred_email: email.trim() || userProfile?.email || null,
+        p_referred_company_name: companyName.trim() || null,
+      });
+      clearReferralCodeFromStorage();
+    } catch (err) {
+      console.warn('Erro ao vincular indicação:', err);
+    }
+  };
 
   // Auto-select plan from query parameter or default to 'Avançado'
   useEffect(() => {
@@ -174,7 +236,8 @@ export default function Onboarding() {
           }
 
           // Create client under new user session (address is created in step 3 or saved as blank for now)
-          await addClient({ name: companyName, taxId }, data.user.id);
+          const createdClientId = await addClient({ name: companyName, taxId }, data.user.id);
+          await registerReferralIfNeeded(createdClientId);
         } catch (err: unknown) {
           const message = err instanceof Error ? err.message : 'Erro desconhecido';
           toast({ title: 'Erro ao criar conta', description: message, variant: 'destructive' });
@@ -187,7 +250,8 @@ export default function Onboarding() {
         if (clients.length === 0) {
           setLoading(true);
           try {
-            await addClient({ name: companyName, taxId });
+            const createdClientId = await addClient({ name: companyName, taxId });
+            await registerReferralIfNeeded(createdClientId);
           } catch (err: unknown) {
             const message = err instanceof Error ? err.message : 'Erro desconhecido';
             toast({ title: 'Erro ao criar empresa', description: message, variant: 'destructive' });
@@ -246,6 +310,9 @@ export default function Onboarding() {
       let clientId = clients.length > 0 ? clients[0].id : null;
       if (!clientId) {
         clientId = await addClient({ name: companyName, taxId }) || null;
+        if (clientId) {
+          await registerReferralIfNeeded(clientId);
+        }
       }
       
       if (clientId && selectedPlanId) {
@@ -438,6 +505,18 @@ export default function Onboarding() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-muted/30 p-4 font-sans">
       <div className="max-w-4xl w-full">
+        {/* Banner de Indicação */}
+        {referrerName && (
+          <div className="mb-6 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/90 dark:bg-emerald-950/40 px-4 py-3 text-emerald-900 dark:text-emerald-200 flex items-center justify-center gap-2.5 shadow-sm animate-fade-in">
+            <Gift className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <p className="text-sm font-medium text-center">
+              <span className="font-bold">Indicação de {referrerName}:</span> Você ganhou{' '}
+              <span className="font-bold underline">{TRIAL_DAYS_WITH_REFERRAL} dias de teste gratuito</span>{' '}
+              (+{TRIAL_DAYS_REFERRAL_BONUS} dias extras de bônus)!
+            </p>
+          </div>
+        )}
+
         {/* Header Steps */}
         <div className="mb-8 flex justify-center">
           <div className="flex items-center gap-4">
@@ -605,7 +684,7 @@ export default function Onboarding() {
                     {plan.trialDays > 0 ? (
                       <p className="text-sm font-medium text-emerald-600 flex items-center gap-1">
                         <Sparkles className="h-4 w-4" />
-                        {plan.trialDays} dias grátis (período de testes)
+                        {referrerName ? TRIAL_DAYS_WITH_REFERRAL : plan.trialDays} dias grátis (período de testes)
                       </p>
                     ) : (
                       <p className="text-sm font-medium text-muted-foreground flex items-center gap-1">
@@ -657,7 +736,7 @@ export default function Onboarding() {
               <CardDescription>
                 {requiresImmediatePayment 
                   ? "Seu plano será cobrado imediatamente." 
-                  : "Você terá 7 dias grátis. A cobrança ocorrerá apenas após este período."}
+                  : `Você terá ${referrerName ? TRIAL_DAYS_WITH_REFERRAL : 7} dias grátis. A cobrança ocorrerá apenas após este período.`}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4 pt-4">

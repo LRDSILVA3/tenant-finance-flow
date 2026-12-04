@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.178.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.7.1";
+import { processReferralReward } from "./referralReward.ts";
 
 serve(async (req) => {
   try {
@@ -46,6 +47,12 @@ serve(async (req) => {
           // Automatic invoice emission via Asaas Admin (Scenario A)
           await emitAdminAsaasInvoice(supabase, subData.client_id, subData.id, amountPaid);
 
+          // Grant 1 free month to referrer if this client came from a referral
+          await processReferralReward(subData.client_id, {
+            supabase,
+            pagarmeSecretKey: Deno.env.get("PAGARME_SECRET_KEY"),
+          });
+
           // Email Notification Logic
           const { data: clientData } = await supabase
             .from('clients')
@@ -87,6 +94,12 @@ serve(async (req) => {
         if (subData) {
           // Automatic invoice emission via Asaas Admin (Scenario A)
           await emitAdminAsaasInvoice(supabase, subData.client_id, subData.id, amountPaid);
+
+          // Grant 1 free month to referrer if this client came from a referral
+          await processReferralReward(subData.client_id, {
+            supabase,
+            pagarmeSecretKey: Deno.env.get("PAGARME_SECRET_KEY"),
+          });
 
           // Email Notification Logic
           const { data: clientData } = await supabase

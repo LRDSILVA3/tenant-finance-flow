@@ -49,7 +49,7 @@ serve(async (req) => {
     // Ensure the user owns the client they are subscribing for
     const { data: client, error: clientError } = await supabase
       .from('clients')
-      .select('user_id')
+      .select('user_id, referred_by_code')
       .eq('id', clientId)
       .single();
 
@@ -130,7 +130,8 @@ serve(async (req) => {
     }
 
     const trialMonths = plan.trial_months || 0;
-    const trialDays = trialMonths > 0 ? 7 : 0; // Trial de 7 dias fixos para os planos que oferecem degustação
+    const hasReferral = Boolean(client.referred_by_code);
+    const trialDays = trialMonths > 0 ? (hasReferral ? 22 : 7) : 0; // 7 dias padrão ou 22 dias via indicação (+15 dias de bônus)
 
     // --- PIX Trial Onboarding Bypass ---
     if (paymentMethod === 'pix' && trialDays > 0 && !existingSub) {

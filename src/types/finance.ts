@@ -43,6 +43,8 @@ export interface Client {
   userId: string;
   createdAt: Date;
   businessSegment?: BusinessSegment;
+  referralCode?: string;
+  referredByCode?: string;
 }
 
 export interface Address {

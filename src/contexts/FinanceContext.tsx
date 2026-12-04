@@ -7,6 +7,7 @@ import { translations, Translations } from '@/i18n/translations';
 import { useSubscription } from './SubscriptionContext';
 import { useTransactions } from './TransactionContext';
 import { toast } from '@/hooks/use-toast';
+import { generateReferralCode } from '@/utils/referralUtils';
 import { formatCurrency } from '@/lib/utils';
 
 import { Plan, Subscription, Category, Transaction, Collaborator, TransactionType, Customer, SystemNotification, Supplier, Order } from '@/types/finance';
@@ -111,15 +112,15 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
   const sub = useSubscription();
   const tx = useTransactions();
 
-  const { 
-    loadSubscription, 
-    currentSubscription, 
-    currentPlan 
+  const {
+    loadSubscription,
+    currentSubscription,
+    currentPlan
   } = sub;
-  
-  const { 
-    loadCategories, 
-    loadTransactions, 
+
+  const {
+    loadCategories,
+    loadTransactions,
     loadCollaborators,
     loadCustomers,
     loadCustomPaymentMethods,
@@ -203,8 +204,8 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
         const trialEnd = currentSubscription.trialEnd ? new Date(currentSubscription.trialEnd) : null;
         const periodEnd = currentSubscription.currentPeriodEnd ? new Date(currentSubscription.currentPeriodEnd) : new Date();
 
-        const endDate = (currentSubscription.status === 'trialing' || currentSubscription.status === 'pending' || currentSubscription.status === 'future' || (currentSubscription.status === 'canceled' && trialEnd && trialEnd > now)) 
-          ? (trialEnd || periodEnd) 
+        const endDate = (currentSubscription.status === 'trialing' || currentSubscription.status === 'pending' || currentSubscription.status === 'future' || (currentSubscription.status === 'canceled' && trialEnd && trialEnd > now))
+          ? (trialEnd || periodEnd)
           : periodEnd;
 
         const daysRemaining = Math.ceil((endDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
@@ -218,7 +219,7 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
             date: new Date(),
           });
         } else if (daysRemaining <= 3) {
-          const msg = (currentSubscription.status === 'trialing' || currentSubscription.status === 'future') 
+          const msg = (currentSubscription.status === 'trialing' || currentSubscription.status === 'future')
             ? `Seu período de teste grátis termina em ${daysRemaining} ${daysRemaining === 1 ? 'dia' : 'dias'}.`
             : currentSubscription.status === 'canceled'
               ? `Seu acesso à conta termina em ${daysRemaining} ${daysRemaining === 1 ? 'dia' : 'dias'}.`
@@ -269,7 +270,7 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
           if (p.expiration_date) {
             const expDate = new Date(`${p.expiration_date}T00:00:00`);
             const today = new Date();
-            today.setHours(0,0,0,0);
+            today.setHours(0, 0, 0, 0);
             const diffTime = expDate.getTime() - today.getTime();
             const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
             const formattedExp = new Intl.DateTimeFormat('pt-BR').format(expDate);
@@ -334,7 +335,7 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
 
       if (!txError && pendingTxData) {
         const today = new Date();
-        today.setHours(0,0,0,0);
+        today.setHours(0, 0, 0, 0);
 
         pendingTxData.forEach((tx: any) => {
           if (tx.date) {
@@ -422,6 +423,30 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
             date: new Date(),
           });
         }
+      }
+
+      // 4.5. Fetch rewarded referrals for celebratory notifications
+      try {
+        const { data: rewardedReferrals } = await (supabase.from('referrals') as any)
+          .select('id, referred_company_name, referred_email, rewarded_at, created_at')
+          .eq('referrer_client_id', currentClient.id)
+          .eq('status', 'rewarded');
+
+        if (rewardedReferrals && Array.isArray(rewardedReferrals)) {
+          rewardedReferrals.forEach((ref: any) => {
+            const companyLabel = ref.referred_company_name || ref.referred_email || 'seu amigo';
+            list.push({
+              id: `referral-rewarded-${ref.id}`,
+              type: 'subscription_expiring',
+              title: `🎁 1 Mês Grátis Ganho por Indicação!`,
+              message: `Parabéns! ${companyLabel} ativou a assinatura do Previna e você ganhou 1 mês grátis na sua mensalidade.`,
+              date: new Date(ref.rewarded_at || ref.created_at),
+              referenceId: ref.id,
+            });
+          });
+        }
+      } catch {
+        // Silent fallback if referrals migration is not applied yet
       }
 
       // Sort notifications by date (newest first)
@@ -541,12 +566,12 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
   useEffect(() => {
     if (user) {
       supabase.from('profiles').select('*').eq('id', user.id).maybeSingle().then(({ data }) => {
-        if (data) setUserProfile({ 
-          id: data.id, 
-          isAdmin: data.is_admin, 
+        if (data) setUserProfile({
+          id: data.id,
+          isAdmin: data.is_admin,
           email: data.email || user.email || undefined,
           whatsappNumber: data.whatsapp_number,
-          updatedAt: new Date(data.updated_at) 
+          updatedAt: new Date(data.updated_at)
         });
       });
     }
@@ -575,12 +600,12 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
         }
       }
     }
-    
+
     const dbUpdates: any = {};
     if (updates.whatsappNumber !== undefined) dbUpdates.whatsapp_number = updates.whatsappNumber;
-    
+
     const { error } = await supabase.from('profiles').update(dbUpdates).eq('id', user.id);
-    
+
     if (error) {
       toast({ title: "Erro ao atualizar perfil", description: error.message, variant: 'destructive' });
     } else {
@@ -605,10 +630,10 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
   const loadClients = useCallback(async () => {
     if (!user) return;
     setLoadingClients(true);
-    
+
     // Fetch all clients
     const { data: clientsData } = await supabase.from('clients').select('*').order('created_at');
-    
+
     // Fetch user memberships
     const { data: membersData } = await supabase.from('client_members').select('client_id').eq('user_id', user.id);
 
@@ -629,8 +654,11 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
           id: c.id,
           name: c.name,
           taxId: c.tax_id,
+          userId: c.user_id,
           createdAt: new Date(c.created_at),
-          businessSegment: (storedSegment as BusinessSegment) || (c.business_segment as BusinessSegment) || 'full'
+          businessSegment: (storedSegment as BusinessSegment) || (c.business_segment as BusinessSegment) || 'full',
+          referralCode: c.referral_code || undefined,
+          referredByCode: c.referred_by_code || undefined,
         };
       });
 
@@ -659,7 +687,7 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
   useEffect(() => {
     const active = isSubscriptionActive();
     const isAdmin = userProfile?.isAdmin;
-    
+
     setUserSettings({
       enablePaymentMethods: isAdmin || (active ? currentPlan?.features.payment_methods : false),
       enableCommission: isAdmin || (active ? currentPlan?.features.commissions : false),
@@ -670,9 +698,32 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
   const addClient = useCallback(async (client: { name: string; taxId?: string }, userId?: string) => {
     const targetUserId = userId || user?.id;
     if (!targetUserId) return;
-    const { data } = await supabase.from('clients').insert({ user_id: targetUserId, name: client.name, tax_id: client.taxId }).select().single();
+    const generatedCode = generateReferralCode(client.name);
+    let { data } = await (supabase.from('clients') as any)
+      .insert({ user_id: targetUserId, name: client.name, tax_id: client.taxId, referral_code: generatedCode })
+      .select()
+      .single();
+
+    // Fallback sem referral_code caso coluna ainda não exista em algum ambiente
+    if (!data) {
+      const fallback = await supabase
+        .from('clients')
+        .insert({ user_id: targetUserId, name: client.name, tax_id: client.taxId })
+        .select()
+        .single();
+      data = fallback.data;
+    }
+
     if (data) {
-      const newC = { id: data.id, name: data.name, taxId: data.tax_id, createdAt: new Date(data.created_at) };
+      const newC: Client = {
+        id: data.id,
+        name: data.name,
+        taxId: data.tax_id,
+        userId: data.user_id,
+        createdAt: new Date(data.created_at),
+        referralCode: data.referral_code || undefined,
+        referredByCode: data.referred_by_code || undefined,
+      };
       setClients(prev => [...prev, newC]);
       setCurrentClient(newC);
       return data.id;
@@ -702,7 +753,7 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
       localStorage.setItem(`tf_business_segment_${currentClient.id}`, segment);
       setCurrentClient(prev => prev ? { ...prev, businessSegment: segment } : null);
       setClients(prev => prev.map(c => c.id === currentClient.id ? { ...c, businessSegment: segment } : c));
-      
+
       // Update in database with silent fallback
       await (supabase.from('clients') as any).update({ business_segment: segment }).eq('id', currentClient.id);
     } catch (err) {
@@ -757,14 +808,14 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
       return tx.addCustomPaymentMethod(currentClient?.id || '', name, parentType);
     },
     deleteCustomPaymentMethod: withSubscriptionCheck(tx.deleteCustomPaymentMethod),
-    
+
     getCategoriesByType: (type: TransactionType) => tx.categories.filter(c => c.type === type),
     getCategoryById: (id: string) => tx.categories.find(c => c.id === id),
     getCollaboratorById: (id: string) => tx.collaborators.find(c => c.id === id),
     getCustomerById: (id: string) => tx.customers.find(c => c.id === id),
     getSupplierById: (id: string) => tx.suppliers.find(s => s.id === id),
     getOrderById: (id: string) => tx.orders.find(o => o.id === id),
-    
+
     // Notifications
     notifications,
     unreadNotificationsCount,
