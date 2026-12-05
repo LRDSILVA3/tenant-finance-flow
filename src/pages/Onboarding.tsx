@@ -100,7 +100,11 @@ export default function Onboarding() {
         return;
       }
       try {
-        const { data, error } = await (supabase.rpc as any)('validate_referral_code', { p_code: referralCode });
+        const rpcCall = supabase.rpc as unknown as (
+          fn: string,
+          params: Record<string, unknown>
+        ) => Promise<{ data: Array<{ referrer_name: string }> | null; error: unknown }>;
+        const { data, error } = await rpcCall('validate_referral_code', { p_code: referralCode });
         if (!error && Array.isArray(data) && data.length > 0 && active) {
           setReferrerName(data[0].referrer_name);
         } else if (active) {
@@ -117,7 +121,11 @@ export default function Onboarding() {
   const registerReferralIfNeeded = async (createdClientId?: string) => {
     if (!createdClientId || !referralCode) return;
     try {
-      await (supabase.rpc as any)('register_referral_signup', {
+      const rpcCall = supabase.rpc as unknown as (
+        fn: string,
+        params: Record<string, unknown>
+      ) => Promise<{ data: string | null; error: unknown }>;
+      await rpcCall('register_referral_signup', {
         p_referred_client_id: createdClientId,
         p_referral_code: referralCode,
         p_referred_email: email.trim() || userProfile?.email || null,

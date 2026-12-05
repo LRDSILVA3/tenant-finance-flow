@@ -1,5 +1,25 @@
+export interface ReferralSupabaseClient {
+  from: (table: string) => {
+    select: (cols: string) => {
+      eq: (col: string, val: unknown) => {
+        eq: (col: string, val: unknown) => {
+          maybeSingle: () => Promise<{ data: Record<string, unknown> | null; error: unknown }>;
+        };
+        order: (col: string, opts: { ascending: boolean }) => {
+          limit: (n: number) => {
+            maybeSingle: () => Promise<{ data: Record<string, unknown> | null; error: unknown }>;
+          };
+        };
+      };
+    };
+    update: (patch: Record<string, unknown>) => {
+      eq: (col: string, val: unknown) => Promise<{ error: unknown }>;
+    };
+  };
+}
+
 export interface ProcessReferralRewardDeps {
-  supabase: any;
+  supabase: ReferralSupabaseClient;
   pagarmeSecretKey?: string;
   fetchFn?: typeof fetch;
   now?: Date;
@@ -55,7 +75,7 @@ export async function processReferralReward(
       return { rewarded: false, reason: 'referrer_without_subscription' };
     }
 
-    const currentEnd = referrerSub.current_period_end ? new Date(referrerSub.current_period_end) : now;
+    const currentEnd = referrerSub.current_period_end ? new Date(String(referrerSub.current_period_end)) : now;
     const baseDate = currentEnd > now ? currentEnd : now;
     const newPeriodEnd = new Date(baseDate.getTime() + 30 * 24 * 60 * 60 * 1000);
     const newPeriodEndIso = newPeriodEnd.toISOString();
@@ -127,8 +147,9 @@ export async function processReferralReward(
       pagarmeCalled,
       pagarmeOk,
     };
-  } catch (err: any) {
-    console.error('[REFERRAL] Unexpected error processing referral reward:', err?.message || err);
-    return { rewarded: false, reason: err?.message || 'unexpected_error' };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err || 'unexpected_error');
+    console.error('[REFERRAL] Unexpected error processing referral reward:', message);
+    return { rewarded: false, reason: message };
   }
 }

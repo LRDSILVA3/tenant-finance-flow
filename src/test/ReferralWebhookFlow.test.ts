@@ -1,38 +1,43 @@
 import { describe, it, expect, vi } from 'vitest';
-import { processReferralReward } from '../../supabase/functions/pagarme-webhook/referralReward';
+import {
+  processReferralReward,
+  ReferralSupabaseClient,
+} from '../../supabase/functions/pagarme-webhook/referralReward';
+
+type TableRow = Record<string, unknown>;
 
 function createInMemorySupabase(initial: {
-  referrals: any[];
-  subscriptions: any[];
+  referrals: TableRow[];
+  subscriptions: TableRow[];
 }) {
-  const db = {
+  const db: Record<'referrals' | 'subscriptions', TableRow[]> = {
     referrals: initial.referrals.map((r) => ({ ...r })),
     subscriptions: initial.subscriptions.map((s) => ({ ...s })),
   };
 
   const makeTableApi = (table: 'referrals' | 'subscriptions') => {
-    const api: any = {
-      _filters: [] as Array<(row: any) => boolean>,
+    const filters: Array<(row: TableRow) => boolean> = [];
+    const chain = {
       select() {
-        return api;
+        return chain;
       },
-      eq(col: string, val: any) {
-        api._filters.push((row: any) => row[col] === val);
-        return api;
+      eq(col: string, val: unknown) {
+        filters.push((row) => row[col] === val);
+        return chain;
       },
       order() {
-        return api;
+        return chain;
       },
       limit() {
-        return api;
+        return chain;
       },
       async maybeSingle() {
-        const match = db[table].find((row) => api._filters.every((fn: any) => fn(row))) || null;
+        const match = db[table].find((row) => filters.every((fn) => fn(row))) || null;
         return { data: match ? { ...match } : null, error: null };
       },
-      update(patch: Record<string, any>) {
+      update(patch: TableRow) {
         return {
-          async eq(col: string, val: any) {
+          async eq(col: string, val: unknown) {
             db[table] = db[table].map((row) =>
               row[col] === val ? { ...row, ...patch } : row
             );
@@ -41,13 +46,13 @@ function createInMemorySupabase(initial: {
         };
       },
     };
-    return api;
+    return chain;
   };
 
   return {
     db,
-    from: (table: 'referrals' | 'subscriptions') => makeTableApi(table),
-  };
+    from: (table: string) => makeTableApi(table as 'referrals' | 'subscriptions'),
+  } as unknown as ReferralSupabaseClient & { db: typeof db };
 }
 
 describe('Simulação Ponta a Ponta: Disparo para Pagar.me + Resposta + 1 Mês Grátis', () => {
@@ -89,7 +94,7 @@ describe('Simulação Ponta a Ponta: Disparo para Pagar.me + Resposta + 1 Mês G
     const result = await processReferralReward('client-indicado', {
       supabase,
       pagarmeSecretKey: 'sk_test_simulated_key',
-      fetchFn: mockFetch as any,
+      fetchFn: mockFetch as unknown as typeof fetch,
       now,
     });
 
@@ -117,7 +122,7 @@ describe('Simulação Ponta a Ponta: Disparo para Pagar.me + Resposta + 1 Mês G
     const secondRun = await processReferralReward('client-indicado', {
       supabase,
       pagarmeSecretKey: 'sk_test_simulated_key',
-      fetchFn: mockFetch as any,
+      fetchFn: mockFetch as unknown as typeof fetch,
       now,
     });
     expect(secondRun).toEqual({ rewarded: false, reason: 'no_pending_referral' });
@@ -153,7 +158,7 @@ describe('Simulação Ponta a Ponta: Disparo para Pagar.me + Resposta + 1 Mês G
     const result = await processReferralReward('client-indicado-2', {
       supabase,
       pagarmeSecretKey: 'sk_test_simulated_key',
-      fetchFn: mockFetch as any,
+      fetchFn: mockFetch as unknown as typeof fetch,
       now,
     });
 

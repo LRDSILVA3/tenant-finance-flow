@@ -92,7 +92,17 @@ export const ReferralProgramDialog: React.FC<ReferralProgramDialogProps> = ({
 
       if (!activeCode) {
         // Busca no banco ou gera e persiste caso cliente legado não tenha código
-        const { data: clientRow } = await (supabase.from('clients') as any)
+        const clientsTable = supabase.from('clients') as unknown as {
+          select: (cols: string) => {
+            eq: (col: string, val: string) => {
+              maybeSingle: () => Promise<{ data: { referral_code?: string } | null }>;
+            };
+          };
+          update: (patch: { referral_code: string }) => {
+            eq: (col: string, val: string) => Promise<{ error: unknown }>;
+          };
+        };
+        const { data: clientRow } = await clientsTable
           .select('referral_code')
           .eq('id', currentClient.id)
           .maybeSingle();
@@ -101,7 +111,7 @@ export const ReferralProgramDialog: React.FC<ReferralProgramDialogProps> = ({
           activeCode = clientRow.referral_code;
         } else {
           const generated = generateReferralCode(currentClient.name);
-          const { error: updateErr } = await (supabase.from('clients') as any)
+          const { error: updateErr } = await clientsTable
             .update({ referral_code: generated })
             .eq('id', currentClient.id);
           if (!updateErr) {
@@ -112,14 +122,36 @@ export const ReferralProgramDialog: React.FC<ReferralProgramDialogProps> = ({
 
       setReferralCode(activeCode);
 
-      const { data: rows, error } = await (supabase.from('referrals') as any)
+      interface ReferralDbRow {
+        id: string;
+        referrer_client_id: string;
+        referred_client_id?: string | null;
+        referral_code: string;
+        referred_email?: string | null;
+        referred_company_name?: string | null;
+        status: ReferralRecord['status'];
+        reward_months_awarded?: number | null;
+        created_at: string;
+        converted_at?: string | null;
+        rewarded_at?: string | null;
+      }
+
+      const referralsTable = supabase.from('referrals' as never) as unknown as {
+        select: (cols: string) => {
+          eq: (col: string, val: string) => {
+            order: (col: string, opts: { ascending: boolean }) => Promise<{ data: ReferralDbRow[] | null; error: unknown }>;
+          };
+        };
+      };
+
+      const { data: rows, error } = await referralsTable
         .select('*')
         .eq('referrer_client_id', currentClient.id)
         .order('created_at', { ascending: false });
 
       if (!error && Array.isArray(rows)) {
         setReferrals(
-          rows.map((r: any) => ({
+          rows.map((r) => ({
             id: r.id,
             referrerClientId: r.referrer_client_id,
             referredClientId: r.referred_client_id,
