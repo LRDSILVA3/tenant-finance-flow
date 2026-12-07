@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from 'react';
 import { useFinance } from '@/contexts/FinanceContext';
-import { supabase } from '@/integrations/supabase/client';
+import { api } from '@/services/api';
 import { Appointment, AppointmentStatus, Customer } from '@/types/finance';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -42,54 +42,52 @@ export const TodayScheduleWidget: React.FC<Props> = ({ onNavigateToSchedule }) =
     const dayStart = startOfDay(today).toISOString();
     const dayEnd = endOfDay(today).toISOString();
 
-    const [apptRes, custRes] = await Promise.all([
-      supabase
-        .from('appointments')
-        .select('*')
-        .eq('client_id', currentClient.id)
-        .gte('scheduled_at', dayStart)
-        .lte('scheduled_at', dayEnd)
-        .neq('status', 'cancelled')
-        .order('scheduled_at')
-        .limit(5),
-      supabase
-        .from('customers')
-        .select('id, name, client_id, phone, email, document, notes, is_active, created_at, updated_at')
-        .eq('client_id', currentClient.id),
-    ]);
+    try {
+      const [apptRes, custRes] = await Promise.all([
+        api.get<{ appointments: Record<string, unknown>[] }>(
+          `/schedule/appointments?from=${encodeURIComponent(dayStart)}&to=${encodeURIComponent(dayEnd)}&excludeCancelled=true&limit=5`,
+          { clientId: currentClient.id },
+        ),
+        api.get<{ customers: Record<string, unknown>[] }>('/customers', {
+          clientId: currentClient.id,
+        }),
+      ]);
 
-    if (!apptRes.error && apptRes.data) {
-      setAppointments(apptRes.data.map((r: Record<string, unknown>) => ({
-        id: r.id as string,
-        clientId: r.client_id as string,
-        customerId: r.customer_id as string | undefined,
-        serviceTypeId: r.service_type_id as string | undefined,
-        collaboratorId: r.collaborator_id as string | undefined,
-        title: r.title as string,
-        scheduledAt: new Date(r.scheduled_at as string),
-        durationMinutes: r.duration_minutes as number,
-        price: Number(r.price),
-        status: r.status as AppointmentStatus,
-        notes: r.notes as string | undefined,
-        transactionId: r.transaction_id as string | undefined,
-        createdAt: new Date(r.created_at as string),
-        updatedAt: new Date(r.updated_at as string),
-      })));
-    }
+      if (apptRes?.appointments) {
+        setAppointments(apptRes.appointments.map((r: Record<string, unknown>) => ({
+          id: r.id as string,
+          clientId: r.client_id as string,
+          customerId: r.customer_id as string | undefined,
+          serviceTypeId: r.service_type_id as string | undefined,
+          collaboratorId: r.collaborator_id as string | undefined,
+          title: r.title as string,
+          scheduledAt: new Date(r.scheduled_at as string),
+          durationMinutes: r.duration_minutes as number,
+          price: Number(r.price),
+          status: r.status as AppointmentStatus,
+          notes: r.notes as string | undefined,
+          transactionId: r.transaction_id as string | undefined,
+          createdAt: new Date(r.created_at as string),
+          updatedAt: new Date(r.updated_at as string),
+        })));
+      }
 
-    if (!custRes.error && custRes.data) {
-      setCustomers(custRes.data.map((r: Record<string, unknown>) => ({
-        id: r.id as string,
-        clientId: r.client_id as string,
-        name: r.name as string,
-        phone: r.phone as string | undefined,
-        email: r.email as string | undefined,
-        document: r.document as string | undefined,
-        notes: r.notes as string | undefined,
-        isActive: r.is_active as boolean,
-        createdAt: new Date(r.created_at as string),
-        updatedAt: new Date(r.updated_at as string),
-      })));
+      if (custRes?.customers) {
+        setCustomers(custRes.customers.map((r: Record<string, unknown>) => ({
+          id: r.id as string,
+          clientId: r.client_id as string,
+          name: r.name as string,
+          phone: r.phone as string | undefined,
+          email: r.email as string | undefined,
+          document: r.document as string | undefined,
+          notes: r.notes as string | undefined,
+          isActive: r.is_active as boolean,
+          createdAt: new Date(r.created_at as string),
+          updatedAt: new Date(r.updated_at as string),
+        })));
+      }
+    } catch (err) {
+      console.error('Error loading TodayScheduleWidget:', err);
     }
 
     setLoading(false);

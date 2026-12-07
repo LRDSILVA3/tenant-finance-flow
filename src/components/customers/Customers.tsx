@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useFinance } from '@/contexts/FinanceContext';
-import { supabase } from '@/integrations/supabase/client';
+import { api } from '@/services/api';
 import { Customer } from '@/types/finance';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -104,16 +104,18 @@ export const Customers: React.FC<{ onNavigateToSchedule?: (customerId: string) =
   const loadCustomers = useCallback(async () => {
     if (!currentClient) return;
     setLoading(true);
-    const { data, error } = await supabase
-      .from('customers')
-      .select('*')
-      .eq('client_id', currentClient.id)
-      .order('name');
-
-    if (!error && data) {
-      setCustomers(data.map(mapRow));
+    try {
+      const res = await api.get<{ customers: any[] }>('/customers', {
+        clientId: currentClient.id,
+      });
+      if (res?.customers) {
+        setCustomers(res.customers.map(mapRow));
+      }
+    } catch (err) {
+      console.error('Error loading customers:', err);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }, [currentClient]);
 
   useEffect(() => {
@@ -222,12 +224,14 @@ export const Customers: React.FC<{ onNavigateToSchedule?: (customerId: string) =
       };
 
       if (selectedCustomer) {
-        const { error } = await supabase.from('customers').update(payload).eq('id', selectedCustomer.id);
-        if (error) throw error;
+        await api.put(`/customers/${selectedCustomer.id}`, payload, {
+          clientId: currentClient.id,
+        });
         toast({ title: 'Cliente atualizado com sucesso!' });
       } else {
-        const { error } = await supabase.from('customers').insert(payload);
-        if (error) throw error;
+        await api.post('/customers', payload, {
+          clientId: currentClient.id,
+        });
         toast({ title: 'Cliente cadastrado com sucesso!' });
       }
 
@@ -250,12 +254,13 @@ export const Customers: React.FC<{ onNavigateToSchedule?: (customerId: string) =
   // ── Toggle active ─────────────────────────────────────────────────────────
 
   const handleToggleActive = async (c: Customer) => {
+    if (!currentClient) return;
     try {
-      const { error } = await supabase
-        .from('customers')
-        .update({ is_active: !c.isActive })
-        .eq('id', c.id);
-      if (error) throw error;
+      await api.put(
+        `/customers/${c.id}`,
+        { is_active: !c.isActive },
+        { clientId: currentClient.id },
+      );
       toast({ title: c.isActive ? 'Cliente inativado.' : 'Cliente reativado.' });
       loadCustomers();
       if (currentClient) {
@@ -273,10 +278,11 @@ export const Customers: React.FC<{ onNavigateToSchedule?: (customerId: string) =
   // ── Delete ────────────────────────────────────────────────────────────────
 
   const handleDelete = async () => {
-    if (!selectedCustomer) return;
+    if (!selectedCustomer || !currentClient) return;
     try {
-      const { error } = await supabase.from('customers').delete().eq('id', selectedCustomer.id);
-      if (error) throw error;
+      await api.delete(`/customers/${selectedCustomer.id}`, {
+        clientId: currentClient.id,
+      });
       toast({ title: 'Cliente removido com sucesso!' });
       setIsDeleteOpen(false);
       setSelectedCustomer(null);

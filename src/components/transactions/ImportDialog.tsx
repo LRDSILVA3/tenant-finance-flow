@@ -41,7 +41,7 @@ import {
 } from 'lucide-react';
 import { format, isSameDay } from 'date-fns';
 import { toast } from '@/hooks/use-toast';
-import { supabase } from '@/integrations/supabase/client';
+import { api } from '@/services/api';
 
 interface ImportDialogProps {
   isOpen: boolean;
@@ -195,27 +195,26 @@ export const ImportDialog: React.FC<ImportDialogProps> = ({ isOpen, onClose, onI
 
     setSaving(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error('Usuário não autenticado');
-
       const transactionsToInsert = selectedRows.map(r => ({
-        client_id: currentClient.id,
-        user_id: user.id,
-        category_id: r.categoryId,
+        categoryId: r.categoryId,
         type: r.parsedTx.type,
         amount: r.parsedTx.amount,
         description: r.parsedTx.description,
         date: format(r.parsedTx.date, 'yyyy-MM-dd'),
         reference: r.parsedTx.fitid || null,
-        payment_method: r.paymentMethod || null,
+        paymentMethod: r.paymentMethod || null,
+        status: 'paid' as const,
       }));
 
-      const { error } = await supabase.from('transactions').insert(transactionsToInsert);
-      if (error) throw error;
+      await api.post(
+        '/financial/transactions/batch',
+        { transactions: transactionsToInsert },
+        { clientId: currentClient.id },
+      );
 
-      toast({ 
-        title: 'Importação concluída!', 
-        description: `${transactionsToInsert.length} lançamentos foram importados com sucesso.` 
+      toast({
+        title: 'Importação concluída!',
+        description: `${transactionsToInsert.length} lançamentos foram importados com sucesso.`,
       });
       onImportSuccess();
       onClose();

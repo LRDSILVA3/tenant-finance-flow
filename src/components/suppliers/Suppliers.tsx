@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useFinance } from '@/contexts/FinanceContext';
-import { supabase } from '@/integrations/supabase/client';
+import { api } from '@/services/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -59,15 +59,13 @@ export const Suppliers: React.FC = () => {
     if (!currentClient) return;
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('suppliers')
-        .select('*')
-        .eq('client_id', currentClient.id)
-        .order('name');
+      const res = await api.get<{ suppliers: any[] }>('/catalog/suppliers', {
+        clientId: currentClient.id,
+      });
 
-      if (!error && data) {
+      if (res?.suppliers) {
         setSuppliers(
-          data.map((s: any) => ({
+          res.suppliers.map((s: any) => ({
             id: s.id,
             clientId: s.client_id,
             name: s.name,
@@ -164,28 +162,24 @@ export const Suppliers: React.FC = () => {
 
     try {
       if (selectedSupplier) {
-        // Edit mode
-        const { error } = await supabase
-          .from('suppliers')
-          .update({
+        await api.put(
+          `/catalog/suppliers/${selectedSupplier.id}`,
+          {
             name: form.name.trim(),
-            contact_info: form.contactInfo.trim() || null,
-          })
-          .eq('id', selectedSupplier.id);
-
-        if (error) throw error;
+            contactInfo: form.contactInfo.trim() || null,
+          },
+          { clientId: currentClient.id },
+        );
         toast({ title: 'Fornecedor atualizado com sucesso!' });
       } else {
-        // Create mode
-        const { error } = await supabase
-          .from('suppliers')
-          .insert({
-            client_id: currentClient.id,
+        await api.post(
+          '/catalog/suppliers',
+          {
             name: form.name.trim(),
-            contact_info: form.contactInfo.trim() || null,
-          });
-
-        if (error) throw error;
+            contactInfo: form.contactInfo.trim() || null,
+          },
+          { clientId: currentClient.id },
+        );
         toast({ title: 'Fornecedor cadastrado com sucesso!' });
       }
 
@@ -211,12 +205,9 @@ export const Suppliers: React.FC = () => {
     setSaving(true);
 
     try {
-      const { error } = await supabase
-        .from('suppliers')
-        .delete()
-        .eq('id', selectedSupplier.id);
-
-      if (error) throw error;
+      await api.delete(`/catalog/suppliers/${selectedSupplier.id}`, {
+        clientId: currentClient.id,
+      });
 
       toast({ title: 'Fornecedor removido com sucesso!' });
       setIsDeleteOpen(false);

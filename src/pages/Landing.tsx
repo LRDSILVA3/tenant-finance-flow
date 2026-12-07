@@ -2,7 +2,7 @@ import React from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useSubscription } from '@/contexts/SubscriptionContext';
-import { supabase } from '@/integrations/supabase/client';
+import { clearAuthSession } from '@/hooks/useAuth';
 import { saveReferralCodeToStorage } from '@/utils/referralUtils';
 import {
   AreaChart,
@@ -226,8 +226,8 @@ export default function Landing() {
             <div className="flex items-center gap-3">
               <Button variant="ghost" onClick={async () => {
                 try {
-                  await supabase.auth.signOut();
-                  await new Promise(resolve => setTimeout(resolve, 100));
+                  clearAuthSession();
+                  await new Promise(resolve => setTimeout(resolve, 50));
                 } catch (e) {
                   console.error(e);
                 }

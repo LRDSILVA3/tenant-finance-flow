@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { api } from '@/services/api';
 import { supabase } from '@/integrations/supabase/client';
 import { Customer, Order, ServiceOrder, Appointment, Transaction, CustomerVehicle } from '@/types/finance';
 import { formatCurrency, formatDate } from '@/lib/utils';
@@ -824,45 +825,11 @@ export const CustomerProfileDrawer: React.FC<CustomerProfileDrawerProps> = ({
   const handleCancelOrder = async (order: Order) => {
     if (!confirm(`Deseja realmente cancelar o Pedido #${order.orderNumber}? Os itens retornarão ao estoque automaticamente.`)) return;
     try {
-      // 1. Estorna estoque caso estivesse concluído
-      if (order.status === 'completed' && order.items && order.items.length > 0) {
-        for (const item of order.items) {
-          if (item.productId) {
-            await supabase.from('stock_movements').insert({
-              client_id: order.clientId || currentClient?.id,
-              product_id: item.productId,
-              type: 'in',
-              quantity: item.quantity,
-              cost_price: item.costPrice || 0,
-              notes: `Estorno por Cancelamento do Pedido #${order.orderNumber} via Histórico 360`,
-            });
-
-            const { data: prod } = await supabase
-              .from('products')
-              .select('current_stock')
-              .eq('id', item.productId)
-              .single();
-
-            if (prod) {
-              const newStock = Number(prod.current_stock || 0) + item.quantity;
-              await supabase.from('products').update({ current_stock: newStock }).eq('id', item.productId);
-            }
-          }
-        }
-      }
-
-      // 2. Se houver transação financeira vinculada, exclui
-      if (order.transactionId) {
-        await supabase.from('transactions').delete().eq('id', order.transactionId);
-      }
-
-      // 3. Atualiza pedido para 'cancelled'
-      const { error } = await supabase
-        .from('orders')
-        .update({ status: 'cancelled', transaction_id: null })
-        .eq('id', order.id);
-
-      if (error) throw error;
+      await api.post(
+        `/orders/${order.id}/cancel`,
+        {},
+        { clientId: order.clientId || currentClient?.id },
+      );
 
       toast({
         title: 'Pedido cancelado com sucesso!',

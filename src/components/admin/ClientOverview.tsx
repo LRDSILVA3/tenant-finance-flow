@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { toast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
+import { api } from '@/services/api';
 import { format } from 'date-fns';
 import { Loader2, Settings } from 'lucide-react';
 
@@ -159,30 +160,18 @@ export const ClientOverview: React.FC = () => {
     setSaving(true);
 
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error("Administrador não autenticado");
-
-      // 1. Update company name, email, and password via the Edge Function
-      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/manage-user-auth`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session.access_token}`
-        },
-        body: JSON.stringify({
+      // 1. Update company name, email, and password via Node Backend API
+      await api.post(
+        '/users/manage-credentials',
+        {
           targetUserId: selectedClient.user_id,
           email: ownerEmail.trim() !== selectedClient.ownerEmail ? ownerEmail.trim() : undefined,
           password: newPassword ? newPassword : undefined,
           companyName: companyName.trim() !== selectedClient.name ? companyName.trim() : undefined,
-          clientId: selectedClient.id
-        })
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Erro ao atualizar acessos do cliente.");
-      }
+          clientId: selectedClient.id,
+        },
+        { skipTenantHeader: true },
+      );
 
       // 2. Update/Insert Subscription details directly
       const sub = selectedClient.subscriptions?.[0];

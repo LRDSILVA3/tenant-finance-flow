@@ -1,0 +1,15 @@
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: previna-frontend
+    ports:
+      - '3001:80'
+    restart: unless-stopped
+    networks:
+      - tenant-finance-backend_default
+
+networks:
+  tenant-finance-backend_default:
+    external: true

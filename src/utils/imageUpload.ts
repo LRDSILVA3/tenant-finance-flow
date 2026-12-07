@@ -1,5 +1,5 @@
-// Image Upload & Compression Utility for Products
-import { supabase } from '@/integrations/supabase/client';
+// Image Upload & Compression Utility for Products (Node.js Backend Storage)
+import { api, getBackendOrigin } from '@/services/api';
 
 export interface CompressedImageResult {
   blob: Blob;
@@ -14,12 +14,12 @@ export async function compressImage(
   file: File,
   maxWidth = 800,
   maxHeight = 800,
-  quality = 0.82
+  quality = 0.82,
 ): Promise<CompressedImageResult> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Erro ao ler o arquivo de imagem.'));
-    reader.onload = (event) => {
+    reader.onload = event => {
       const img = new Image();
       img.onerror = () => reject(new Error('Formato de imagem inválido ou corrompido.'));
       img.onload = () => {
@@ -47,15 +47,13 @@ export async function compressImage(
           return reject(new Error('Não foi possível obter contexto 2D para compressão.'));
         }
 
-        // Fundo branco caso PNG transparente seja convertido para WebP/JPEG
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
 
-        // Tenta WebP, fallback para JPEG
         const format = 'image/webp';
         canvas.toBlob(
-          (blob) => {
+          blob => {
             if (!blob) {
               return reject(new Error('Falha ao gerar blob comprimido.'));
             }
@@ -64,7 +62,7 @@ export async function compressImage(
             resolve({ blob, dataUrl, sizeKb });
           },
           format,
-          quality
+          quality,
         );
       };
       img.src = event.target?.result as string;
@@ -74,42 +72,50 @@ export async function compressImage(
 }
 
 /**
- * Faz o upload da foto do produto para o Supabase Storage no bucket 'products'.
- * Possui fallback resiliente caso o bucket ainda não tenha sido criado ou ocorra erro de rede.
+ * Envia a foto comprimida em WebP para o servidor Node.js (`/api/uploads/products`),
+ * com fallback resiliente em Base64 comprimido caso offline.
  */
 export async function uploadProductImage(
   file: File,
   clientId: string,
-  productId?: string
+  productId?: string,
 ): Promise<{ publicUrl: string; error?: string }> {
   try {
-    // 1. Comprime a imagem antes de qualquer envio (alta velocidade e economia de banda)
     const { blob, dataUrl } = await compressImage(file, 800, 800, 0.82);
 
-    const safeClientId = clientId || 'global';
-    const timestamp = Date.now();
     const safeProdId = productId ? productId.replace(/[^a-zA-Z0-9_-]/g, '') : 'new';
-    const filePath = `${safeClientId}/${timestamp}_${safeProdId}.webp`;
+    const fileName = `${Date.now()}_${safeProdId}.webp`;
 
-    // 2. Tenta upload no bucket 'products'
-    const { data, error } = await supabase.storage
-      .from('products')
-      .upload(filePath, blob, {
-        contentType: 'image/webp',
-        upsert: true,
-      });
+    const formData = new FormData();
+    formData.append('file', blob, fileName);
 
-    if (error) {
-      console.warn('Aviso: Falha ao enviar para o Supabase Storage. Usando fallback local:', error.message);
-      // Fallback: se o bucket não estiver criado ou falhar, retorna o dataUrl comprimido para não travar o cadastro
+    try {
+      const res = await api.post<{ publicUrl: string }>(
+        '/uploads/products',
+        formData,
+        { clientId },
+      );
+
+      if (res?.publicUrl) {
+        const origin = getBackendOrigin();
+        const fullUrl =
+          res.publicUrl.startsWith('http') || !origin
+            ? res.publicUrl
+            : `${origin}${res.publicUrl}`;
+        return { publicUrl: fullUrl };
+      }
+    } catch (uploadErr) {
+      console.warn(
+        'Aviso: Falha ao enviar para /api/uploads/products. Usando fallback WebP local:',
+        uploadErr,
+      );
       return { publicUrl: dataUrl };
     }
 
-    // 3. Obtém URL pública gerada
-    const { data: publicUrlData } = supabase.storage.from('products').getPublicUrl(data.path);
-    return { publicUrl: publicUrlData.publicUrl };
-  } catch (err: any) {
+    return { publicUrl: dataUrl };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Erro ao processar imagem.';
     console.error('Erro no upload da imagem:', err);
-    return { publicUrl: '', error: err.message || 'Erro ao processar imagem.' };
+    return { publicUrl: '', error: message };
   }
 }

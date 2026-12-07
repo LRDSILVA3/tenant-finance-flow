@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { api } from '@/services/api';
 import { useFinance } from '@/contexts/FinanceContext';
 import { MoneyInput } from '@/components/ui/money-input';
 import { Button } from '@/components/ui/button';
@@ -249,33 +249,32 @@ export const ProductDialog: React.FC<ProductDialogProps> = ({
       };
 
       if (product?.id) {
-        const { error } = await supabase
-          .from('products')
-          .update(payload)
-          .eq('id', product.id);
-
-        if (error) throw error;
+        await api.put(`/catalog/products/${product.id}`, payload, {
+          clientId: currentClient.id,
+        });
         toast({ title: 'Produto atualizado com sucesso!' });
       } else {
-        payload.current_stock = 0;
-        const { data: newProd, error } = await supabase
-          .from('products')
-          .insert(payload)
-          .select()
-          .single();
-
-        if (error) throw error;
-
-        if (form.initialStock > 0 && newProd) {
-          await supabase.from('stock_movements').insert({
-            client_id: currentClient.id,
-            product_id: newProd.id,
-            type: 'in',
-            quantity: form.initialStock,
-            notes: 'Ajuste inicial de estoque',
-          });
-        }
-
+        await api.post(
+          '/catalog/products',
+          {
+            name: form.name.trim(),
+            sku: form.sku.trim() || null,
+            supplierId: form.supplierId || null,
+            costPrice: form.costPrice,
+            salePrice: form.salePrice,
+            minStock: form.minStock,
+            initialStock: form.initialStock,
+            category: form.category.trim() || 'Geral',
+            unit: form.unit || 'UN',
+            sizeOrVariant: form.sizeOrVariant.trim() || null,
+            color: form.color.trim() || null,
+            imageUrl: form.imageUrl.trim() || null,
+            location: form.location.trim() || null,
+            description: form.description.trim() || null,
+            expirationDate: form.expirationDate.trim() || null,
+          },
+          { clientId: currentClient.id },
+        );
         toast({ title: 'Produto cadastrado com sucesso!' });
       }
 

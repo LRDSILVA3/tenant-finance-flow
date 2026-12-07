@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useFinance } from '@/contexts/FinanceContext';
 import { Transaction } from '@/types/finance';
-import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
 import {
   Dialog,
@@ -244,19 +243,8 @@ export const PaymentSettlementDialog: React.FC<PaymentSettlementDialogProps> = (
           status: 'paid',
           date: selectedDate,
           notes: notes,
+          ...(linkedOrder ? { markLinkedOrderPaid: true } : {}),
         });
-
-        // Se houver pedido vinculado e foi liquidado totalmente ou com desconto, atualiza payment_status
-        if (linkedOrder) {
-          try {
-            await supabase
-              .from('orders')
-              .update({ payment_status: 'paid' })
-              .eq('id', linkedOrder.id);
-          } catch (err) {
-            console.error('Erro ao atualizar status do pedido vinculado:', err);
-          }
-        }
 
         toast({
           title: isIncome ? 'Recebimento Confirmado!' : 'Pagamento Confirmado!',

@@ -1,7 +1,7 @@
 // CustomerDialog.tsx - Componente Oficial e Único do Sistema para Cadastro e Edição de Clientes (CRM & Preferências)
 
 import React, { useState, useEffect } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { api, ApiError } from '@/services/api';
 import { useFinance } from '@/contexts/FinanceContext';
 import { Customer, CustomerPreferences } from '@/types/finance';
 import { Button } from '@/components/ui/button';
@@ -153,36 +153,11 @@ export const CustomerDialog: React.FC<CustomerDialogProps> = ({
     setSaving(true);
     try {
       const cleanPhone = form.phone.replace(/\D/g, '');
-      if (cleanPhone) {
-        if (cleanPhone.length < 10) {
-          setErrors((prev) => ({ ...prev, phone: 'Telefone incompleto (mínimo 10 dígitos com DDD).' }));
-          setSaving(false);
-          setActiveTab('basic');
-          return;
-        }
-
-        // Validar duplicidade de telefone: não permitir que dois clientes tenham o mesmo telefone
-        let checkQuery = supabase
-          .from('customers')
-          .select('id, name')
-          .eq('client_id', currentClient.id)
-          .or(`phone.ilike.%${cleanPhone}%,phone.eq.${cleanPhone}`);
-
-        if (customer?.id) {
-          checkQuery = checkQuery.neq('id', customer.id);
-        }
-
-        const { data: existingCustomers } = await checkQuery;
-        if (existingCustomers && existingCustomers.length > 0) {
-          const otherName = existingCustomers[0].name;
-          setErrors((prev) => ({
-            ...prev,
-            phone: `Este telefone já está em uso pelo cliente "${otherName}".`,
-          }));
-          setSaving(false);
-          setActiveTab('basic');
-          return;
-        }
+      if (cleanPhone && cleanPhone.length < 10) {
+        setErrors((prev) => ({ ...prev, phone: 'Telefone incompleto (mínimo 10 dígitos com DDD).' }));
+        setSaving(false);
+        setActiveTab('basic');
+        return;
       }
 
       const preferencesObj: CustomerPreferences = {
@@ -193,7 +168,7 @@ export const CustomerDialog: React.FC<CustomerDialogProps> = ({
         enablePromotions: customer?.preferences?.enablePromotions ?? true,
       };
 
-      const basePayload = {
+      const fullPayload = {
         client_id: currentClient.id,
         name: form.name.trim(),
         phone: form.phone.trim() || null,
@@ -209,10 +184,6 @@ export const CustomerDialog: React.FC<CustomerDialogProps> = ({
         state: form.state.trim() || null,
         notes: form.notes.trim() || null,
         is_active: true,
-      };
-
-      const fullPayload = {
-        ...basePayload,
         preferred_payment_method: form.preferredPaymentMethod || 'cash',
         default_discount_percent: Number(form.defaultDiscountPercent) || 0,
         credit_limit: Number(form.creditLimit) || 0,
@@ -222,38 +193,26 @@ export const CustomerDialog: React.FC<CustomerDialogProps> = ({
         preferences: preferencesObj,
       };
 
-      if (customer?.id) {
-        let { error } = await supabase
-          .from('customers')
-          .update(fullPayload)
-          .eq('id', customer.id);
-
-        if (error && (error.code === 'PGRST204' || error.message?.includes('credit_limit') || error.message?.includes('schema cache'))) {
-          // Fallback gracioso para colunas base caso a migration de CRM ainda não tenha sido rodada no Supabase
-          const fallbackRes = await supabase
-            .from('customers')
-            .update(basePayload)
-            .eq('id', customer.id);
-          error = fallbackRes.error;
+      try {
+        if (customer?.id) {
+          await api.put(`/customers/${customer.id}`, fullPayload, {
+            clientId: currentClient.id,
+          });
+          toast({ title: 'Cliente atualizado com sucesso!' });
+        } else {
+          await api.post('/customers', fullPayload, {
+            clientId: currentClient.id,
+          });
+          toast({ title: 'Cliente cadastrado com sucesso!' });
         }
-
-        if (error) throw error;
-        toast({ title: 'Cliente atualizado com sucesso!' });
-      } else {
-        let { error } = await supabase
-          .from('customers')
-          .insert(fullPayload);
-
-        if (error && (error.code === 'PGRST204' || error.message?.includes('credit_limit') || error.message?.includes('schema cache'))) {
-          // Fallback gracioso para colunas base
-          const fallbackRes = await supabase
-            .from('customers')
-            .insert(basePayload);
-          error = fallbackRes.error;
+      } catch (saveErr) {
+        if (saveErr instanceof ApiError && saveErr.status === 409) {
+          setErrors((prev) => ({ ...prev, phone: saveErr.message }));
+          setSaving(false);
+          setActiveTab('basic');
+          return;
         }
-
-        if (error) throw error;
-        toast({ title: 'Cliente cadastrado com sucesso!' });
+        throw saveErr;
       }
 
       onOpenChange(false);

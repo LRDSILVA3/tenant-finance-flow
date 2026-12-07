@@ -16,7 +16,7 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/hooks/use-toast';
-import { supabase } from '@/integrations/supabase/client';
+import { api } from '@/services/api';
 import { List, Settings as SettingsIcon, Wallet, Users, CreditCard, Sparkles, UserPlus, Loader2, Plus, Trash2, Palette, MessageSquare, Store, CalendarDays, Wrench, LayoutGrid, ShoppingBag, Check, Utensils, Briefcase, BookOpen } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -96,30 +96,18 @@ export const Settings: React.FC = () => {
     setSaving(true);
 
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error("Usuário não autenticado");
-
-      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/manage-user-auth`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session.access_token}`
-        },
-        body: JSON.stringify({
+      await api.post(
+        '/users/manage-credentials',
+        {
           targetUserId: userProfile.id,
           email: email.trim() !== userProfile.email ? email.trim() : undefined,
           password: password ? password : undefined,
           whatsappNumber: whatsapp.trim() !== userProfile.whatsappNumber ? whatsapp.trim() : undefined,
           companyName: companyName.trim() !== currentClient?.name ? companyName.trim() : undefined,
-          clientId: currentClient?.id
-        })
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Erro ao atualizar dados.");
-      }
+          clientId: currentClient?.id,
+        },
+        { skipTenantHeader: true },
+      );
 
       toast({
         title: "Sucesso!",

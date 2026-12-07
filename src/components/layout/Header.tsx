@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useFinance } from '@/contexts/FinanceContext';
 import { Language } from '@/types/finance';
-import { supabase } from '@/integrations/supabase/client';
+import { api } from '@/services/api';
 import { toast } from '@/hooks/use-toast';
 import {
   Select,
@@ -184,23 +184,25 @@ export const Header: React.FC<HeaderProps> = ({ onViewChange, onStartTour, onOpe
           return;
         }
 
-        const { error: authError } = await supabase.auth.updateUser({
-          password: newPassword
-        });
-
-        if (authError) {
-          toast({
-            title: "Erro ao atualizar senha",
-            description: authError.message,
-            variant: "destructive"
-          });
-          setUpdatingProfile(false);
-          return;
-        } else {
+        try {
+          await api.put(
+            '/users/me/password',
+            { password: newPassword },
+            { skipTenantHeader: true },
+          );
           toast({
             title: "Senha atualizada",
             description: "Sua senha foi alterada com sucesso."
           });
+        } catch (authErr: unknown) {
+          const msg = authErr instanceof Error ? authErr.message : 'Erro ao atualizar senha';
+          toast({
+            title: "Erro ao atualizar senha",
+            description: msg,
+            variant: "destructive"
+          });
+          setUpdatingProfile(false);
+          return;
         }
       }
 

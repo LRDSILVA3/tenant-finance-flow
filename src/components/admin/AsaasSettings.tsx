@@ -53,7 +53,7 @@ export const AsaasSettings: React.FC = () => {
   const [copiedWebhook, setCopiedWebhook] = useState(false);
   const [testResult, setTestResult] = useState<AsaasConnectionTestResult | null>(null);
 
-  const webhookUrl = `${window.location.origin.replace('http://localhost:8080', 'https://tenant-finance-flow.supabase.co')}/functions/v1/asaas-webhook`;
+  const webhookUrl = `${window.location.origin}/api/webhooks/asaas`;
 
   // Load configuration from Supabase or localStorage
   useEffect(() => {

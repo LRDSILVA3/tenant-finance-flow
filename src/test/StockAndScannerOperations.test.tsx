@@ -8,7 +8,19 @@ import { Scan } from '@/pages/Scan';
 import { useFinance } from '@/contexts/FinanceContext';
 import { useFeatureAccess } from '@/hooks/useFeatureAccess';
 import { supabase } from '@/integrations/supabase/client';
+import { api } from '@/services/api';
 import { toast } from '@/hooks/use-toast';
+
+vi.mock('@/services/api', () => ({
+  api: {
+    get: vi.fn(),
+    post: vi.fn().mockResolvedValue({
+      product: { id: 'prod-novo-1', name: 'Sabão em Pó 1kg', current_stock: 25 },
+    }),
+    put: vi.fn().mockResolvedValue({ product: { id: 'prod-100' } }),
+    delete: vi.fn().mockResolvedValue({}),
+  },
+}));
 
 // ─── Mocks Globais ────────────────────────────────────────────────────────────
 
@@ -172,41 +184,20 @@ describe('Gestão de Estoque Completa — Painel Admin & Scanner Móvel', () => 
       fireEvent.click(saveBtn);
 
       await waitFor(() => {
-        // 1. Produto deve ser inserido com current_stock = 0
-        expect(mockInsertProduct).toHaveBeenCalledTimes(1);
-        expect(mockInsertProduct).toHaveBeenCalledWith(
+        expect(api.post).toHaveBeenCalledTimes(1);
+        expect(api.post).toHaveBeenCalledWith(
+          '/catalog/products',
           expect.objectContaining({
             name: 'Sabão em Pó 1kg',
             sku: '789999111',
-            current_stock: 0,
-            client_id: 'client-1',
-          })
-        );
-
-        // 2. Deve ter criado exatamente 1 movimentação de entrada inicial (sem duplicação)
-        expect(mockInsertMovement).toHaveBeenCalledTimes(1);
-        expect(mockInsertMovement).toHaveBeenCalledWith(
-          expect.objectContaining({
-            product_id: createdProdId,
-            client_id: 'client-1',
-            type: 'in',
-            quantity: 25,
-            notes: 'Ajuste inicial de estoque',
-          })
+            initialStock: 25,
+          }),
+          { clientId: 'client-1' },
         );
       });
     });
 
     it('1.2 Deve cadastrar novo produto com estoque zero sem gerar movimentação desnecessária', async () => {
-      mockInsertProduct.mockReturnValue({
-        select: vi.fn().mockReturnValue({
-          single: vi.fn().mockResolvedValue({
-            data: { id: 'prod-zero', name: 'Escova Dental' },
-            error: null,
-          }),
-        }),
-      });
-
       render(
         <ProductDialog
           open={true}
@@ -227,8 +218,15 @@ describe('Gestão de Estoque Completa — Painel Admin & Scanner Móvel', () => 
       fireEvent.click(saveBtn);
 
       await waitFor(() => {
-        expect(mockInsertProduct).toHaveBeenCalledTimes(1);
-        expect(mockInsertMovement).not.toHaveBeenCalled();
+        expect(api.post).toHaveBeenCalledTimes(1);
+        expect(api.post).toHaveBeenCalledWith(
+          '/catalog/products',
+          expect.objectContaining({
+            name: 'Escova Dental',
+            initialStock: 0,
+          }),
+          { clientId: 'client-1' },
+        );
       });
     });
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { api } from '@/services/api';
 import { useFinance } from '@/contexts/FinanceContext';
 import { Customer, Appointment, ServiceType, WorkSchedule } from '@/types/finance';
 import { getScheduleForCollaborator, isWithinWorkSchedule } from '@/services/shiftService';
@@ -252,17 +252,14 @@ export const AppointmentDialog: React.FC<AppointmentDialogProps> = ({
       };
 
       if (appointment) {
-        const { error } = await supabase
-          .from('appointments')
-          .update(payload)
-          .eq('id', appointment.id);
-        if (error) throw error;
+        await api.put(`/schedule/appointments/${appointment.id}`, payload, {
+          clientId: currentClient.id,
+        });
         toast({ title: 'Agendamento atualizado com sucesso!' });
       } else {
-        const { error } = await supabase
-          .from('appointments')
-          .insert(payload);
-        if (error) throw error;
+        await api.post('/schedule/appointments', payload, {
+          clientId: currentClient.id,
+        });
         toast({ title: 'Agendamento criado com sucesso!' });
       }
 

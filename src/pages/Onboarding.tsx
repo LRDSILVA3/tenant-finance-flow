@@ -8,7 +8,8 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Loader2, Check, CreditCard, Sparkles, Building2, Mail, Lock, QrCode, Gift } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from '@/hooks/use-toast';
-import { supabase } from '@/integrations/supabase/client';
+import { api } from '@/services/api';
+import { useAuth, clearAuthSession } from '@/hooks/useAuth';
 import { useSubscription } from '@/contexts/SubscriptionContext';
 import {
   getReferralCodeFromStorage,
@@ -42,6 +43,7 @@ export default function Onboarding() {
     saveAddress
   } = useFinance();
   const { loadSubscription } = useSubscription();
+  const { signUp } = useAuth();
   
   const [step, setStep] = useState(1);
   
@@ -100,13 +102,14 @@ export default function Onboarding() {
         return;
       }
       try {
-        const rpcCall = supabase.rpc as unknown as (
-          fn: string,
-          params: Record<string, unknown>
-        ) => Promise<{ data: Array<{ referrer_name: string }> | null; error: unknown }>;
-        const { data, error } = await rpcCall('validate_referral_code', { p_code: referralCode });
-        if (!error && Array.isArray(data) && data.length > 0 && active) {
-          setReferrerName(data[0].referrer_name);
+        const res = await api.get<{
+          valid: boolean;
+          referrerName: string | null;
+        }>(`/referrals/validate/${encodeURIComponent(referralCode)}`, {
+          skipTenantHeader: true,
+        });
+        if (res?.valid && res.referrerName && active) {
+          setReferrerName(res.referrerName);
         } else if (active) {
           setReferrerName(null);
         }
@@ -121,16 +124,16 @@ export default function Onboarding() {
   const registerReferralIfNeeded = async (createdClientId?: string) => {
     if (!createdClientId || !referralCode) return;
     try {
-      const rpcCall = supabase.rpc as unknown as (
-        fn: string,
-        params: Record<string, unknown>
-      ) => Promise<{ data: string | null; error: unknown }>;
-      await rpcCall('register_referral_signup', {
-        p_referred_client_id: createdClientId,
-        p_referral_code: referralCode,
-        p_referred_email: email.trim() || userProfile?.email || null,
-        p_referred_company_name: companyName.trim() || null,
-      });
+      await api.post(
+        '/referrals/register',
+        {
+          referredClientId: createdClientId,
+          referralCode,
+          referredEmail: email.trim() || userProfile?.email || null,
+          referredCompanyName: companyName.trim() || null,
+        },
+        { skipTenantHeader: true },
+      );
       clearReferralCodeFromStorage();
     } catch (err) {
       console.warn('Erro ao vincular indicação:', err);
@@ -227,21 +230,14 @@ export default function Onboarding() {
 
         setLoading(true);
         try {
-          const { data, error } = await supabase.auth.signUp({
+          const { data, error } = await signUp({
             email: email.trim(),
-            password: password,
+            password,
+            fullName: companyName.trim(),
+            whatsappNumber: phone.trim(),
           });
 
-          if (error) throw error;
-
-          if (!data.session) {
-            toast({
-              title: 'Conta criada!',
-              description: 'Verifique seu e-mail para ativar sua conta antes de continuar.',
-            });
-            setLoading(false);
-            return;
-          }
+          if (error || !data) throw error || new Error('Erro ao criar conta');
 
           // Create client under new user session (address is created in step 3 or saved as blank for now)
           const createdClientId = await addClient({ name: companyName, taxId }, data.user.id);
@@ -441,45 +437,35 @@ export default function Onboarding() {
     let intervalId: any;
     
     if (showPixStep && qrCode) {
-      let clientId = clients.length > 0 ? clients[0].id : null;
-      if (!clientId) {
-        const searchClient = async () => {
-          const { data } = await supabase
-            .from('clients')
-            .select('id')
-            .eq('name', companyName)
-            .maybeSingle();
-          return data?.id;
-        };
-        searchClient().then(id => {
-          if (id) startPolling(id);
-        });
-      } else {
+      const clientId = clients.length > 0 ? clients[0].id : null;
+      if (clientId) {
         startPolling(clientId);
+      } else {
+        api
+          .get<{ clients: Array<{ id: string; name: string }> }>('/clients', {
+            skipTenantHeader: true,
+          })
+          .then(res => {
+            const matched = res.clients?.find(c => c.name === companyName) || res.clients?.[0];
+            if (matched?.id) startPolling(matched.id);
+          })
+          .catch(() => {});
       }
     }
 
     function startPolling(cId: string) {
-      console.log("Starting PIX payment polling for client:", cId);
       intervalId = setInterval(async () => {
         try {
-          const { data, error } = await supabase
-            .from('subscriptions')
-            .select('status')
-            .eq('client_id', cId)
-            .maybeSingle();
+          const res = await api.get<{
+            subscription: { status: string } | null;
+          }>(`/clients/${cId}/subscription-status`, { clientId: cId });
 
-          if (error) {
-            console.error("Error polling subscription status:", error);
-            return;
-          }
-
-          if (data && data.status === 'active') {
+          if (res?.subscription?.status === 'active') {
             clearInterval(intervalId);
-            toast({ 
-              title: "Pagamento Confirmado!", 
-              description: "Sua assinatura foi ativada com sucesso.", 
-              variant: "default" 
+            toast({
+              title: "Pagamento Confirmado!",
+              description: "Sua assinatura foi ativada com sucesso.",
+              variant: "default"
             });
             await loadSubscription(cId);
             navigate('/app', { replace: true });
@@ -640,8 +626,8 @@ export default function Onboarding() {
                   type="button"
                   onClick={async () => {
                     try {
-                      await supabase.auth.signOut();
-                      await new Promise(resolve => setTimeout(resolve, 100));
+                      clearAuthSession();
+                      await new Promise(resolve => setTimeout(resolve, 50));
                     } catch (err) {
                       console.error("Sign out error:", err);
                     }

@@ -1,7 +1,9 @@
 # Architectural Context
 
 ## Overview
-A financial management multi-tenant system where each 'Client' represents a tenant. Users can switch between clients to manage their respective finances.
+A financial management, POS, CRM, and e-commerce-ready multi-tenant system where each 'Client' represents a tenant. Users can switch between clients to manage their respective operations.
+
+> **Active Backend Migration (`feat/node-backend-migration`)**: Transitioning from Supabase BaaS to a dedicated Node.js backend repository (`C:\Projects\tenant-finance-backend`) standardized on the FarmFlow server stack (**Node.js 20 + Express + TypeORM + PostgreSQL 15 + WebSockets + Docker Compose + Nginx Alpine Proxy**, running on ports `:3001` frontend / `:3334` API alongside FarmFlow on `192.168.1.24`). Frontend HTTP/WS communication is centralized in `src/services/api.ts` using `Authorization: Bearer <token>` and `X-Client-Id` tenant isolation.
 
 ## Key Modules
 - **FinanceContext**: The central nervous system. Manages clients, categories, transactions, collaborators, and settings.

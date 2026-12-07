@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { api } from '@/services/api';
 import { useFinance } from '@/contexts/FinanceContext';
 import { MoneyInput } from '@/components/ui/money-input';
 import { Button } from '@/components/ui/button';
@@ -80,19 +80,14 @@ export const ServiceTypeDialog: React.FC<ServiceTypeDialogProps> = ({
       };
 
       if (serviceType?.id) {
-        const { error } = await supabase
-          .from('service_types')
-          .update(payload)
-          .eq('id', serviceType.id);
-
-        if (error) throw error;
+        await api.put(`/schedule/service-types/${serviceType.id}`, payload, {
+          clientId: currentClient.id,
+        });
         toast({ title: 'Tipo de serviço atualizado!' });
       } else {
-        const { error } = await supabase
-          .from('service_types')
-          .insert(payload);
-
-        if (error) throw error;
+        await api.post('/schedule/service-types', payload, {
+          clientId: currentClient.id,
+        });
         toast({ title: 'Tipo de serviço criado com sucesso!' });
       }
 

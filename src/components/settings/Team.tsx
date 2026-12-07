@@ -1,7 +1,6 @@
-
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useFinance } from '@/contexts/FinanceContext';
-import { supabase } from '@/integrations/supabase/client';
+import { api, ApiError } from '@/services/api';
 import { UserRole } from '@/types/finance';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -39,112 +38,83 @@ export const Team: React.FC = () => {
 
   const isOwner = userRole === 'owner' || userProfile?.isAdmin;
 
-  const loadMembers = async () => {
+  const loadMembers = useCallback(async () => {
     if (!currentClient) return;
     setLoading(true);
     try {
-      const { data: membersData, error: membersError } = await (supabase as any)
-        .from('client_members')
-        .select('id, user_id, role')
-        .eq('client_id', currentClient.id);
+      const res = await api.get<{
+        members: Array<{
+          id: string;
+          user_id: string;
+          role: UserRole;
+          email: string;
+        }>;
+      }>(`/clients/${currentClient.id}/members`, {
+        clientId: currentClient.id,
+      });
 
-      if (membersError) throw membersError;
-
-      if (membersData && membersData.length > 0) {
-        const userIds = membersData.map((m: any) => m.user_id);
-        const { data: profilesData, error: profilesError } = await (supabase as any)
-          .from('profiles')
-          .select('id, email')
-          .in('id', userIds);
-
-        if (profilesError) throw profilesError;
-
-        const profilesMap = new Map(profilesData?.map((p: any) => [p.id, p.email]) || []);
-
-        const mapped = membersData.map((m: any) => ({
+      setMembers(
+        (res.members || []).map(m => ({
           id: m.id,
           userId: m.user_id,
-          role: m.role as UserRole,
-          email: profilesMap.get(m.user_id) || 'N/A',
-        }));
-        setMembers(mapped);
-      } else {
-        setMembers([]);
-      }
+          role: m.role,
+          email: m.email || 'N/A',
+        })),
+      );
     } catch (error) {
       console.error('Error loading members:', error);
       toast({ title: 'Erro ao carregar equipe', variant: 'destructive' });
     } finally {
       setLoading(false);
     }
-  };
+  }, [currentClient]);
 
   useEffect(() => {
     loadMembers();
-  }, [currentClient?.id]);
+  }, [loadMembers]);
 
   const handleInvite = async () => {
     if (!currentClient || !invitingEmail.trim()) return;
-    
+
     setIsInviting(true);
     try {
-      // 1. Find user by email in profiles
-      const { data: profile, error: profileError } = await (supabase as any)
-        .from('profiles')
-        .select('id')
-        .eq('email', invitingEmail.trim().toLowerCase())
-        .maybeSingle();
+      await api.post(
+        `/clients/${currentClient.id}/members`,
+        {
+          email: invitingEmail.trim().toLowerCase(),
+          role: invitingRole,
+        },
+        { clientId: currentClient.id },
+      );
 
-      if (profileError) throw profileError;
-      
-      if (!profile) {
-        toast({ 
-          title: 'Usuário não encontrado', 
+      toast({ title: 'Usuário adicionado com sucesso' });
+      setInvitingEmail('');
+      setIsDialogOpen(false);
+      loadMembers();
+    } catch (error: unknown) {
+      if (error instanceof ApiError && error.status === 404) {
+        toast({
+          title: 'Usuário não encontrado',
           description: 'O usuário deve estar cadastrado na plataforma para ser convidado.',
-          variant: 'destructive' 
+          variant: 'destructive',
         });
-        setIsInviting(false);
-        return;
-      }
-
-      // 2. Add to client_members
-      const { error: inviteError } = await (supabase as any)
-        .from('client_members')
-        .insert({
-          client_id: currentClient.id,
-          user_id: profile.id,
-          role: invitingRole
-        });
-
-      if (inviteError) {
-        if (inviteError.code === '23505') {
-          toast({ title: 'Usuário já faz parte da equipe', variant: 'destructive' });
-        } else {
-          throw inviteError;
-        }
+      } else if (error instanceof ApiError && error.status === 409) {
+        toast({ title: 'Usuário já faz parte da equipe', variant: 'destructive' });
       } else {
-        toast({ title: 'Usuário adicionado com sucesso' });
-        setInvitingEmail('');
-        setIsDialogOpen(false);
-        loadMembers();
+        const msg = error instanceof Error ? error.message : 'Erro ao convidar usuário';
+        toast({ title: msg, variant: 'destructive' });
       }
-    } catch (error) {
-      console.error('Error inviting member:', error);
-      toast({ title: 'Erro ao convidar usuário', variant: 'destructive' });
     } finally {
       setIsInviting(false);
     }
   };
 
   const handleRemove = async (memberId: string) => {
+    if (!currentClient) return;
     try {
-      const { error } = await (supabase as any)
-        .from('client_members')
-        .delete()
-        .eq('id', memberId);
-
-      if (error) throw error;
-      
+      await api.delete(`/clients/${currentClient.id}/members/${memberId}`, {
+        clientId: currentClient.id,
+      });
       toast({ title: 'Membro removido' });
       loadMembers();
     } catch (error) {
@@ -154,14 +124,13 @@ export const Team: React.FC = () => {
   };
 
   const handleUpdateRole = async (memberId: string, newRole: UserRole) => {
+    if (!currentClient) return;
     try {
-      const { error } = await (supabase as any)
-        .from('client_members')
-        .update({ role: newRole })
-        .eq('id', memberId);
-
-      if (error) throw error;
-      
+      await api.put(
+        `/clients/${currentClient.id}/members/${memberId}`,
+        { role: newRole },
+        { clientId: currentClient.id },
+      );
       toast({ title: 'Papel atualizado' });
       loadMembers();
     } catch (error) {
@@ -276,8 +245,8 @@ export const Team: React.FC = () => {
                   </TableCell>
                   <TableCell>
                     {isOwner && member.userId !== userProfile?.id ? (
-                      <Select 
-                        value={member.role} 
+                      <Select
+                        value={member.role}
                         onValueChange={(val: UserRole) => handleUpdateRole(member.id, val)}
                       >
                         <SelectTrigger className="w-[150px] h-8">

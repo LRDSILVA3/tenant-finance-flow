@@ -62,16 +62,13 @@ vi.mock('@/contexts/FinanceContext', () => ({
   }),
 }));
 
-vi.mock('@/integrations/supabase/client', () => ({
-  supabase: {
-    from: vi.fn(() => ({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          order: vi.fn().mockResolvedValue({ data: mockReferralsRows, error: null }),
-          maybeSingle: vi.fn().mockResolvedValue({ data: { referral_code: 'OFICIN1234' }, error: null }),
-        })),
-      })),
+vi.mock('@/services/api', () => ({
+  api: {
+    get: vi.fn(async () => ({
+      referralCode: 'OFICIN1234',
+      referrals: mockReferralsRows,
     })),
+    post: vi.fn(async () => ({ referralCode: 'OFICIN1234' })),
   },
 }));
 

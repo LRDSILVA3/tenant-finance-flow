@@ -1,7 +1,8 @@
-// Authentication Page - Login
+// Authentication Page - Login & Password Recovery (Node.js Backend)
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { supabase } from '@/integrations/supabase/client';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useAuth, getStoredAuthSession } from '@/hooks/useAuth';
+import { api } from '@/services/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,6 +16,9 @@ const passwordSchema = z.string().min(6, 'Senha deve ter no mínimo 6 caracteres
 
 const Auth: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const { signIn, updatePassword } = useAuth();
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -25,33 +29,28 @@ const Auth: React.FC = () => {
   type AuthView = 'login' | 'forgot-password' | 'reset-password';
   const [view, setView] = useState<AuthView>('login');
 
+  const recoveryToken =
+    searchParams.get('token') ||
+    new URLSearchParams(window.location.hash.replace(/^#/, '')).get('token');
+
   useEffect(() => {
-    // Check if user is already logged in or if it is a recovery session
-    const checkSession = async () => {
-      const isRecovery = window.location.hash.includes('type=recovery') || window.location.search.includes('type=recovery');
-      
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session && !isRecovery) {
-        navigate('/app', { replace: true });
-      }
-      if (isRecovery) {
-        setView('reset-password');
-      }
-      setCheckingAuth(false);
-    };
+    const isRecovery =
+      window.location.hash.includes('type=recovery') ||
+      searchParams.get('type') === 'recovery' ||
+      Boolean(recoveryToken);
 
-    checkSession();
+    const existingSession = getStoredAuthSession();
+    if (existingSession && !isRecovery) {
+      navigate('/app', { replace: true });
+      return;
+    }
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'PASSWORD_RECOVERY') {
-        setView('reset-password');
-      } else if (session && event !== 'PASSWORD_RECOVERY') {
-        navigate('/app', { replace: true });
-      }
-    });
+    if (isRecovery) {
+      setView('reset-password');
+    }
 
-    return () => subscription.unsubscribe();
-  }, [navigate]);
+    setCheckingAuth(false);
+  }, [navigate, recoveryToken, searchParams]);
 
   const validateInputs = (): boolean => {
     try {
@@ -75,19 +74,13 @@ const Auth: React.FC = () => {
     if (!validateInputs()) return;
 
     setLoading(true);
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
-
+    const { data, error } = await signIn(email.trim(), password);
     setLoading(false);
 
     if (error) {
-      let message = 'Erro ao fazer login';
-      if (error.message.includes('Invalid login credentials')) {
+      let message = error.message || 'Erro ao fazer login';
+      if (message.includes('Invalid login credentials')) {
         message = 'Email ou senha incorretos';
-      } else if (error.message.includes('Email not confirmed')) {
-        message = 'Por favor, confirme seu email antes de fazer login';
       }
       toast({
         title: 'Erro',
@@ -118,23 +111,31 @@ const Auth: React.FC = () => {
     }
 
     setLoading(true);
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: `${window.location.origin}/auth`,
-    });
-    setLoading(false);
+    try {
+      await api.post(
+        '/password/forgot',
+        {
+          email: email.trim(),
+          redirectTo: `${window.location.origin}/auth`,
+        },
+        { skipTenantHeader: true },
+      );
 
-    if (error) {
-      toast({
-        title: 'Erro',
-        description: error.message || 'Erro ao enviar email de recuperação',
-        variant: 'destructive',
-      });
-    } else {
       toast({
         title: 'Sucesso',
         description: 'O link de recuperação foi enviado para o seu email.',
       });
       setView('login');
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : 'Erro ao enviar email de recuperação';
+      toast({
+        title: 'Erro',
+        description: message,
+        variant: 'destructive',
+      });
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -158,25 +159,40 @@ const Auth: React.FC = () => {
     }
 
     setLoading(true);
-    const { error } = await supabase.auth.updateUser({
-      password: newPassword,
-    });
-    setLoading(false);
-
-    if (error) {
+    try {
+      if (recoveryToken) {
+        await api.post(
+          '/password/reset',
+          { token: recoveryToken, password: newPassword },
+          { skipTenantHeader: true },
+        );
+        toast({
+          title: 'Sucesso',
+          description: 'Sua senha foi alterada com sucesso! Faça login para continuar.',
+        });
+        setView('login');
+        navigate('/auth', { replace: true });
+      } else {
+        const { error } = await updatePassword(newPassword);
+        if (error) throw error;
+        toast({
+          title: 'Sucesso',
+          description: 'Sua senha foi alterada com sucesso! Redirecionando...',
+        });
+        setTimeout(() => {
+          navigate('/app', { replace: true });
+        }, 1500);
+      }
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : 'Erro ao redefinir a senha';
       toast({
         title: 'Erro',
-        description: error.message || 'Erro ao redefinir a senha',
+        description: message,
         variant: 'destructive',
       });
-    } else {
-      toast({
-        title: 'Sucesso',
-        description: 'Sua senha foi alterada com sucesso! Redirecionando...',
-      });
-      setTimeout(() => {
-        navigate('/app', { replace: true });
-      }, 1500);
+    } finally {
+      setLoading(false);
     }
   };
 

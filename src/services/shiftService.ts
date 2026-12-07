@@ -1,4 +1,4 @@
-import { supabase } from '@/integrations/supabase/client';
+import { api } from '@/services/api';
 import { WorkSchedule, DaySchedule, TimeInterval } from '@/types/finance';
 
 const STORAGE_KEY_PREFIX = 'tenant_work_schedules_';
@@ -84,12 +84,12 @@ export const fetchWorkSchedules = async (clientId: string): Promise<WorkSchedule
   }
 
   try {
-    const { data, error } = await supabase
-      .from('collaborator_schedules' as any)
-      .select('*')
-      .eq('client_id', clientId);
+    const res = await api.get<{ shifts: any[] }>('/schedule/shifts', {
+      clientId,
+    });
+    const data = res?.shifts;
 
-    if (!error && data && data.length > 0) {
+    if (data && data.length > 0) {
       const dbSchedules: WorkSchedule[] = data.map((r: any) => ({
         id: r.id,
         clientId: r.client_id,
@@ -99,7 +99,6 @@ export const fetchWorkSchedules = async (clientId: string): Promise<WorkSchedule
         updatedAt: new Date(r.updated_at),
       }));
 
-      // Atualizar cache local
       try {
         localStorage.setItem(localKey, JSON.stringify(dbSchedules));
       } catch {}
@@ -107,7 +106,7 @@ export const fetchWorkSchedules = async (clientId: string): Promise<WorkSchedule
       return dbSchedules;
     }
   } catch (err) {
-    console.warn('Tabela collaborator_schedules não disponível ainda no Supabase, usando cache local:', err);
+    console.warn('API /schedule/shifts indisponível no momento, usando cache local:', err);
   }
 
   // Se não houver nada salvo, gerar escala geral padrão
@@ -145,33 +144,22 @@ export const saveWorkSchedule = async (schedule: WorkSchedule): Promise<WorkSche
     console.warn('Erro ao salvar no cache local:', e);
   }
 
-  // 2. Persistir no Supabase se a tabela estiver pronta
+  // 2. Persistir no Backend Node.js
   try {
-    const payload = {
-      client_id: schedule.clientId,
-      collaborator_id: schedule.collaboratorId || null,
-      schedule_data: { days: schedule.days },
-      updated_at: new Date().toISOString(),
-    };
-
-    if (schedule.id) {
-      const { error } = await supabase
-        .from('collaborator_schedules' as any)
-        .update(payload)
-        .eq('id', schedule.id);
-      if (error) console.warn('Aviso ao atualizar escala no Supabase:', error);
-    } else {
-      const { data, error } = await supabase
-        .from('collaborator_schedules' as any)
-        .insert(payload)
-        .select('id')
-        .single();
-      if (!error && data) {
-        updated.id = data.id;
-      }
+    const res = await api.put<{ shift: { id?: string } }>(
+      '/schedule/shifts',
+      {
+        id: schedule.id,
+        collaboratorId: schedule.collaboratorId || null,
+        days: schedule.days,
+      },
+      { clientId: schedule.clientId },
+    );
+    if (res?.shift?.id) {
+      updated.id = res.shift.id;
     }
   } catch (err) {
-    console.warn('Aviso de persistência Supabase:', err);
+    console.warn('Aviso de persistência de escala na API:', err);
   }
 
   return updated;

@@ -11,6 +11,38 @@ import { useTransactions } from '@/contexts/TransactionContext';
 import { supabase } from '@/integrations/supabase/client';
 import { formatVehiclePlate, cleanPlate, isValidPlate } from '@/utils/vehicleUtils';
 
+vi.mock('@/services/api', () => ({
+  api: {
+    post: vi.fn().mockResolvedValue({
+      vehicle: {
+        id: 'veh-created-1',
+        client_id: 'client-repair',
+        customer_id: 'cust-10',
+        plate: 'BRA2E19',
+        brand: 'Chevrolet',
+        model: 'Tracker Premier 1.2',
+        model_year: '2024',
+        color: 'Branco',
+        fuel_type: 'Flex',
+        notes: '',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    }),
+    put: vi.fn().mockResolvedValue({
+      vehicle: {
+        id: 'veh-1',
+        client_id: 'client-repair',
+        customer_id: 'cust-10',
+        plate: 'ABC1D23',
+        model: 'Argo 1.3 Drive',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    }),
+  },
+}));
+
 // Mock useFinance
 vi.mock('@/contexts/FinanceContext', () => ({
   useFinance: vi.fn(),

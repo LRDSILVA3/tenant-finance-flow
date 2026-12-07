@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useState, useEffect } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { api } from '@/services/api';
 import { useFinance } from '@/contexts/FinanceContext';
 import { CustomerVehicle } from '@/types/finance';
 import {
@@ -159,30 +159,21 @@ export const VehicleDialog: React.FC<VehicleDialogProps> = ({
       let resultData: any;
 
       if (vehicle?.id) {
-        // Atualização
-        const { data, error } = await supabase
-          .from('customer_vehicles')
-          .update(payload)
-          .eq('id', vehicle.id)
-          .select()
-          .single();
-
-        if (error) throw error;
-        resultData = data;
+        const res = await api.put<{ vehicle: any }>(
+          `/vehicles/${vehicle.id}`,
+          payload,
+          { clientId: currentClient.id },
+        );
+        resultData = res.vehicle;
         toast({
           title: 'Veículo atualizado!',
           description: `Os dados do veículo ${resultData.model} foram atualizados.`,
         });
       } else {
-        // Inserção
-        const { data, error } = await supabase
-          .from('customer_vehicles')
-          .insert(payload)
-          .select()
-          .single();
-
-        if (error) throw error;
-        resultData = data;
+        const res = await api.post<{ vehicle: any }>('/vehicles', payload, {
+          clientId: currentClient.id,
+        });
+        resultData = res.vehicle;
         toast({
           title: 'Veículo cadastrado!',
           description: `O veículo ${resultData.model} foi adicionado à garagem com sucesso.`,

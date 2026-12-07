@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { useFinance } from '@/contexts/FinanceContext';
-import { supabase } from '@/integrations/supabase/client';
+import { api } from '@/services/api';
 import { toast } from '@/hooks/use-toast';
 import {
   Dialog,
@@ -90,68 +90,43 @@ export const ReferralProgramDialog: React.FC<ReferralProgramDialogProps> = ({
     try {
       let activeCode = currentClient.referralCode || '';
 
-      if (!activeCode) {
-        // Busca no banco ou gera e persiste caso cliente legado não tenha código
-        const clientsTable = supabase.from('clients') as unknown as {
-          select: (cols: string) => {
-            eq: (col: string, val: string) => {
-              maybeSingle: () => Promise<{ data: { referral_code?: string } | null }>;
-            };
-          };
-          update: (patch: { referral_code: string }) => {
-            eq: (col: string, val: string) => Promise<{ error: unknown }>;
-          };
-        };
-        const { data: clientRow } = await clientsTable
-          .select('referral_code')
-          .eq('id', currentClient.id)
-          .maybeSingle();
+      const res = await api.get<{
+        referralCode: string | null;
+        referrals: Array<{
+          id: string;
+          referrer_client_id: string;
+          referred_client_id?: string | null;
+          referral_code: string;
+          referred_email?: string | null;
+          referred_company_name?: string | null;
+          status: ReferralRecord['status'];
+          reward_months_awarded?: number | null;
+          created_at: string;
+          converted_at?: string | null;
+          rewarded_at?: string | null;
+        }>;
+      }>('/referrals', { clientId: currentClient.id });
 
-        if (clientRow?.referral_code) {
-          activeCode = clientRow.referral_code;
-        } else {
-          const generated = generateReferralCode(currentClient.name);
-          const { error: updateErr } = await clientsTable
-            .update({ referral_code: generated })
-            .eq('id', currentClient.id);
-          if (!updateErr) {
-            activeCode = generated;
-          }
+      if (res?.referralCode) {
+        activeCode = res.referralCode;
+      } else if (!activeCode) {
+        try {
+          const ensured = await api.post<{ referralCode: string }>(
+            `/clients/${currentClient.id}/ensure-referral-code`,
+            {},
+            { clientId: currentClient.id },
+          );
+          activeCode = ensured.referralCode || generateReferralCode(currentClient.name);
+        } catch {
+          activeCode = generateReferralCode(currentClient.name);
         }
       }
 
       setReferralCode(activeCode);
 
-      interface ReferralDbRow {
-        id: string;
-        referrer_client_id: string;
-        referred_client_id?: string | null;
-        referral_code: string;
-        referred_email?: string | null;
-        referred_company_name?: string | null;
-        status: ReferralRecord['status'];
-        reward_months_awarded?: number | null;
-        created_at: string;
-        converted_at?: string | null;
-        rewarded_at?: string | null;
-      }
-
-      const referralsTable = supabase.from('referrals' as never) as unknown as {
-        select: (cols: string) => {
-          eq: (col: string, val: string) => {
-            order: (col: string, opts: { ascending: boolean }) => Promise<{ data: ReferralDbRow[] | null; error: unknown }>;
-          };
-        };
-      };
-
-      const { data: rows, error } = await referralsTable
-        .select('*')
-        .eq('referrer_client_id', currentClient.id)
-        .order('created_at', { ascending: false });
-
-      if (!error && Array.isArray(rows)) {
+      if (Array.isArray(res?.referrals)) {
         setReferrals(
-          rows.map((r) => ({
+          res.referrals.map(r => ({
             id: r.id,
             referrerClientId: r.referrer_client_id,
             referredClientId: r.referred_client_id,
@@ -163,7 +138,7 @@ export const ReferralProgramDialog: React.FC<ReferralProgramDialogProps> = ({
             createdAt: new Date(r.created_at),
             convertedAt: r.converted_at ? new Date(r.converted_at) : null,
             rewardedAt: r.rewarded_at ? new Date(r.rewarded_at) : null,
-          }))
+          })),
         );
       }
     } catch (err) {

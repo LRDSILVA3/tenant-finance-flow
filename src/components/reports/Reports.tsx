@@ -55,7 +55,7 @@ import { accountantPackageService } from '@/services/accountantPackageService';
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, BarChart, Bar, XAxis, YAxis, Legend, LineChart, Line, CartesianGrid, LabelList } from 'recharts';
 import { cn } from '@/lib/utils';
 import { toast } from '@/hooks/use-toast';
-import { supabase } from '@/integrations/supabase/client';
+import { api } from '@/services/api';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { CommissionManager } from '@/components/collaborators/CommissionManager';
@@ -148,14 +148,14 @@ export const Reports: React.FC<ReportsProps> = ({ activeTab, onTabChange }) => {
       setLoadingInventory(true);
       try {
         const [suppliersRes, productsRes, movementsRes] = await Promise.all([
-          supabase.from('suppliers').select('id, name').eq('client_id', currentClient.id),
-          supabase.from('products').select('*').eq('client_id', currentClient.id),
-          supabase.from('stock_movements').select('*').eq('client_id', currentClient.id).order('created_at', { ascending: false }),
+          api.get<{ suppliers: Supplier[] }>('/catalog/suppliers', { clientId: currentClient.id }),
+          api.get<{ products: Product[] }>('/catalog/products', { clientId: currentClient.id }),
+          api.get<{ movements: any[] }>('/catalog/stock-movements', { clientId: currentClient.id }),
         ]);
 
-        if (suppliersRes.data) setSuppliers(suppliersRes.data as Supplier[]);
-        if (productsRes.data) setProducts(productsRes.data as Product[]);
-        if (movementsRes.data) setStockMovements(movementsRes.data);
+        if (suppliersRes?.suppliers) setSuppliers(suppliersRes.suppliers);
+        if (productsRes?.products) setProducts(productsRes.products);
+        if (movementsRes?.movements) setStockMovements(movementsRes.movements);
       } catch (err) {
         console.error('Erro ao buscar dados de estoque:', err);
       } finally {
