@@ -26,6 +26,7 @@ import {
   Truck,
   PlusCircle,
   ShoppingCart,
+  ShoppingBag,
   ClipboardList,
   Store,
   Menu
@@ -47,7 +48,7 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet';
 
-type View = 'dashboard' | 'transactions' | 'receivables' | 'payables' | 'orders' | 'service_orders' | 'store_pos' | 'customers' | 'suppliers' | 'schedule' | 'inventory' | 'reports' | 'settings' | 'admin' | 'notifications';
+type View = 'dashboard' | 'transactions' | 'receivables' | 'payables' | 'orders' | 'service_orders' | 'store_pos' | 'online_store' | 'customers' | 'suppliers' | 'schedule' | 'inventory' | 'reports' | 'settings' | 'admin' | 'notifications';
 
 interface NavigationProps {
   currentView?: View;
@@ -85,7 +86,7 @@ export const Navigation: React.FC<NavigationProps> = ({
 
   // Helpers de estado ativo para grupos do menu suspenso
   const isFinanceActive = activeId === 'transactions' || activeId === 'receivables' || activeId === 'payables';
-  const isIncluirActive = activeId === 'orders' || activeId === 'service_orders' || activeId === 'store_pos';
+  const isIncluirActive = activeId === 'orders' || activeId === 'service_orders' || activeId === 'store_pos' || activeId === 'online_store';
   const isCadastrosActive = activeId === 'customers' || activeId === 'suppliers' || activeId === 'schedule' || activeId === 'inventory';
 
   const handleNavClick = (view: View | 'admin') => {
@@ -269,6 +270,22 @@ export const Navigation: React.FC<NavigationProps> = ({
                     </div>
                   </DropdownMenuItem>
                 )}
+                <DropdownMenuItem
+                  onClick={() => handleNavClick('online_store')}
+                  className={cn(
+                    "flex items-center gap-2.5 px-3 py-2.5 cursor-pointer transition-colors hover:bg-muted/50",
+                    activeId === 'online_store' && "bg-accent text-accent-foreground font-semibold"
+                  )}
+                >
+                  <ShoppingBag className="h-4 w-4 text-rose-600" />
+                  <div>
+                    <div className="font-medium text-xs leading-none flex items-center gap-1">
+                      Loja Online & App
+                      <Badge className="bg-rose-600 text-white text-[8px] h-3.5 px-1 py-0 uppercase">E-commerce</Badge>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground mt-0.5">Vitrine, banners, pedidos e app</p>
+                  </div>
+                </DropdownMenuItem>
                 {showOrders && (
                   <DropdownMenuItem
                     onClick={() => handleNavClick('orders')}
@@ -670,6 +687,16 @@ export const Navigation: React.FC<NavigationProps> = ({
                       <span className="text-xs">Modo Loja</span>
                     </button>
                   )}
+                  <button
+                    onClick={() => { handleNavClick('online_store'); setIsMobileMenuOpen(false); }}
+                    className={cn(
+                      "flex flex-col items-center justify-center p-3 rounded-xl border bg-card text-center gap-1.5 transition-colors",
+                      activeId === 'online_store' && "border-primary bg-primary/5 text-primary font-bold"
+                    )}
+                  >
+                    <ShoppingBag className="h-5 w-5 text-rose-600" />
+                    <span className="text-xs">Loja Online</span>
+                  </button>
                   {showOrders && (
                     <button
                       onClick={() => { handleNavClick('orders'); setIsMobileMenuOpen(false); }}

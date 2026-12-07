@@ -53,23 +53,24 @@ export class ApiError extends Error {
 export interface ApiRequestOptions extends RequestInit {
   clientId?: string | null;
   skipTenantHeader?: boolean;
+  skipAuth?: boolean;
 }
 
 async function request<T>(
   endpoint: string,
   options: ApiRequestOptions = {},
 ): Promise<T> {
-  const { clientId, skipTenantHeader, ...fetchOptions } = options;
+  const { clientId, skipTenantHeader, skipAuth, ...fetchOptions } = options;
 
   const token =
-    typeof localStorage !== 'undefined'
+    !skipAuth && typeof localStorage !== 'undefined'
       ? localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)
       : null;
 
   const resolvedClientId =
     clientId !== undefined
       ? clientId
-      : !skipTenantHeader && typeof localStorage !== 'undefined'
+      : !skipTenantHeader && !skipAuth && typeof localStorage !== 'undefined'
         ? localStorage.getItem(ACTIVE_CLIENT_STORAGE_KEY)
         : null;
 

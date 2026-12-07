@@ -20,12 +20,13 @@ import { Suppliers } from '@/components/suppliers/Suppliers';
 import { Orders } from '@/components/orders/Orders';
 import { ServiceOrders } from '@/components/service-orders/ServiceOrders';
 import { StorePos } from '@/components/pos/StorePos';
+import { StoreManager } from '@/components/store/StoreManager';
 import { Loader2 } from 'lucide-react';
 import { SystemTour } from '@/components/layout/SystemTour';
 import { BusinessTutorialDialog } from '@/components/tutorials/BusinessTutorialDialog';
 import { cn } from '@/lib/utils';
 
-type View = 'dashboard' | 'transactions' | 'receivables' | 'payables' | 'orders' | 'service_orders' | 'store_pos' | 'customers' | 'suppliers' | 'schedule' | 'inventory' | 'reports' | 'settings' | 'notifications';
+type View = 'dashboard' | 'transactions' | 'receivables' | 'payables' | 'orders' | 'service_orders' | 'store_pos' | 'online_store' | 'customers' | 'suppliers' | 'schedule' | 'inventory' | 'reports' | 'settings' | 'notifications';
 
 const Index: React.FC = () => {
   const navigate = useNavigate();
@@ -119,6 +120,8 @@ const Index: React.FC = () => {
         return <Orders onNavigateToStorePos={() => setCurrentView('store_pos')} />;
       case 'store_pos':
         return <StorePos onBackToOrders={() => setCurrentView('orders')} />;
+      case 'online_store':
+        return <StoreManager />;
       case 'service_orders':
         return <ServiceOrders />;
       case 'suppliers':

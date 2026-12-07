@@ -18,6 +18,8 @@ import Terms from "./pages/Terms";
 import Privacy from "./pages/Privacy";
 import Cancellation from "./pages/Cancellation";
 import Scan from "./pages/Scan";
+import PublicStore from "./pages/PublicStore";
+import PublicOrderTracking from "./pages/PublicOrderTracking";
 import { ThemeProvider } from "next-themes";
 
 // Create a client
@@ -44,6 +46,8 @@ const App = () => {
                     <Route path="/privacidade" element={<Privacy />} />
                     <Route path="/cancelamento" element={<Cancellation />} />
                     <Route path="/scan" element={<Scan />} />
+                    <Route path="/loja/:slug" element={<PublicStore />} />
+                    <Route path="/loja/:slug/pedido/:trackingToken" element={<PublicOrderTracking />} />
                     <Route path="*" element={<NotFound />} />
                   </Routes>
                   <SupportWidget />

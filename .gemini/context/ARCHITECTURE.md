@@ -4,6 +4,11 @@
 A financial management, POS, CRM, and e-commerce-ready multi-tenant system where each 'Client' represents a tenant. Users can switch between clients to manage their respective operations.
 
 > **Active Backend Migration (`feat/node-backend-migration`)**: Transitioning from Supabase BaaS to a dedicated Node.js backend repository (`C:\Projects\tenant-finance-backend`) standardized on the FarmFlow server stack (**Node.js 20 + Express + TypeORM + PostgreSQL 15 + WebSockets + Docker Compose + Nginx Alpine Proxy**, running on ports `:3001` frontend / `:3334` API alongside FarmFlow on `192.168.1.24`). Frontend HTTP/WS communication is centralized in `src/services/api.ts` using `Authorization: Bearer <token>` and `X-Client-Id` tenant isolation.
+>
+> **Omnichannel E-commerce & Mobile App Architecture**:
+> - **Backend (`tenant-finance-backend`)**: `store_*` schema (`1792000000000-CreateEcommerceStoreSchema.ts`), merchant Store Builder API (`/api/store/*`, `/api/uploads/store`), public Hub/Storefront/Checkout/Tracking API (`/api/public/stores`, `/api/public/store/:slug/*`), and live WebSocket channels (`store_orders:<clientId>` and `store_order:<trackingToken>`).
+> - **Web Storefront & ERP (`tenant-finance-flow`)**: ERP Store Manager (`src/components/store/StoreManager.tsx` + Realtime Kanban) and public mobile-first routes `/loja/:slug` (`PublicStore.tsx`) & `/loja/:slug/pedido/:trackingToken` (`PublicOrderTracking.tsx`) with variant grouping (`src/utils/storefrontGrouping.ts`).
+> - **Mobile App (`C:\Projects\tenant-finance-app`)**: React Native + Expo TypeScript app sharing the same public API, supporting both **Multi-Store Hub Mode** (iFood-style) and **White-Label Mode** (`EXPO_PUBLIC_STORE_SLUG`).
 
 ## Key Modules
 - **FinanceContext**: The central nervous system. Manages clients, categories, transactions, collaborators, and settings.
