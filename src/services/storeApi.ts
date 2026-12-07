@@ -124,8 +124,11 @@ export interface StoreOnlineOrder {
   order_number: string;
   status: string;
   fulfillment_status: string;
+  payment_status?: string;
   delivery_type: 'pickup' | 'local_delivery' | 'shipping';
   payment_method: string;
+  pix_copy_paste?: string | null;
+  pix_qr_code?: string | null;
   subtotal?: number;
   discount_amount?: number;
   shipping_amount?: number;

@@ -209,35 +209,68 @@ const PublicOrderTracking: React.FC = () => {
           </CardContent>
         </Card>
 
-        {/* PIX Key Card */}
-        {order.payment_method === 'pix' && store.pix_key && !isCancelled && (
-          <Card className="border-emerald-200 bg-emerald-50/60">
-            <CardContent className="p-4 space-y-2">
-              <p className="text-sm font-semibold text-emerald-900">Pagamento via PIX</p>
-              <p className="text-xs text-emerald-800">
-                Copie a chave PIX abaixo, realize o pagamento de{' '}
-                <strong>{formatCurrency(order.total_amount)}</strong> e envie o comprovante no WhatsApp da loja.
-              </p>
-              <div className="flex items-center gap-2 pt-1">
-                <code className="flex-1 bg-white border rounded px-2.5 py-1.5 text-xs truncate">
-                  {store.pix_key}
-                </code>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    navigator.clipboard.writeText(store.pix_key || '');
-                    toast({ title: 'Chave PIX copiada!' });
-                  }}
-                  className="gap-1.5 shrink-0"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                  Copiar
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
+        {/* PIX Copia e Cola / Chave PIX Card */}
+        {order.payment_method === 'pix' &&
+          (order.pix_copy_paste || store.pix_key) &&
+          !isCancelled && (
+            <Card
+              className={
+                order.payment_status === 'paid'
+                  ? 'border-emerald-300 bg-emerald-50'
+                  : 'border-emerald-200 bg-emerald-50/60'
+              }
+            >
+              <CardContent className="p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-emerald-900">
+                    {order.payment_status === 'paid'
+                      ? 'Pagamento PIX Confirmado!'
+                      : order.pix_copy_paste
+                        ? 'PIX Copia e Cola (Valor Exato)'
+                        : 'Pagamento via PIX'}
+                  </p>
+                  {order.payment_status === 'paid' && (
+                    <Badge className="bg-emerald-600 text-white hover:bg-emerald-600">
+                      Pago ✓
+                    </Badge>
+                  )}
+                </div>
+
+                {order.payment_status !== 'paid' && (
+                  <>
+                    <p className="text-xs text-emerald-800">
+                      {order.pix_copy_paste
+                        ? `Copie o código abaixo e cole em "PIX Copia e Cola" no app do seu banco. O valor exato de ${formatCurrency(order.total_amount)} já virá preenchido.`
+                        : `Copie a chave PIX abaixo e realize o pagamento de ${formatCurrency(order.total_amount)}.`}
+                    </p>
+                    <div className="flex items-center gap-2 pt-1">
+                      <code className="flex-1 bg-white border rounded px-2.5 py-1.5 text-xs truncate font-mono">
+                        {order.pix_copy_paste || store.pix_key}
+                      </code>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          navigator.clipboard.writeText(
+                            order.pix_copy_paste || store.pix_key || '',
+                          );
+                          toast({
+                            title: order.pix_copy_paste
+                              ? 'Código PIX Copia e Cola copiado!'
+                              : 'Chave PIX copiada!',
+                          });
+                        }}
+                        className="gap-1.5 shrink-0"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        Copiar PIX
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
         {/* Order Items */}
         <Card>

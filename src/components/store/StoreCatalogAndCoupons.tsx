@@ -37,6 +37,7 @@ import {
   Plus,
   Search,
   Star,
+  Tag,
   Trash2,
 } from 'lucide-react';
 
@@ -59,6 +60,12 @@ export const StoreCatalogAndCoupons: React.FC<StoreCatalogAndCouponsProps> = ({
 }) => {
   const [search, setSearch] = useState('');
   const [busyProdId, setBusyProdId] = useState<string | null>(null);
+
+  // Quick Promo & Variant Group Dialog
+  const [editingProd, setEditingProd] = useState<StoreProduct | null>(null);
+  const [editPromoPrice, setEditPromoPrice] = useState<number>(0);
+  const [editVariantKey, setEditVariantKey] = useState<string>('');
+  const [savingEditProd, setSavingEditProd] = useState(false);
 
   // Option Group Dialog
   const [ogOpen, setOgOpen] = useState(false);
@@ -229,6 +236,16 @@ export const StoreCatalogAndCoupons: React.FC<StoreCatalogAndCouponsProps> = ({
                         <span className="font-semibold text-foreground">
                           {formatCurrency(prod.sale_price)}
                         </span>
+                        {prod.promotional_price && prod.promotional_price > 0 && prod.promotional_price < prod.sale_price && (
+                          <Badge className="bg-rose-100 text-rose-700 hover:bg-rose-100 border-0 text-[10px]">
+                            Promo: {formatCurrency(prod.promotional_price)}
+                          </Badge>
+                        )}
+                        {prod.variant_group_key && (
+                          <Badge variant="outline" className="text-[10px]">
+                            Grupo: {prod.variant_group_key}
+                          </Badge>
+                        )}
                         <span>• Estoque: {prod.current_stock}</span>
                       </div>
                     </div>
@@ -258,6 +275,21 @@ export const StoreCatalogAndCoupons: React.FC<StoreCatalogAndCouponsProps> = ({
                         </SelectContent>
                       </Select>
                     )}
+
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 gap-1 text-xs"
+                      disabled={busyProdId === prod.id}
+                      onClick={() => {
+                        setEditingProd(prod);
+                        setEditPromoPrice(Number(prod.promotional_price || 0));
+                        setEditVariantKey(prod.variant_group_key || '');
+                      }}
+                    >
+                      <Tag className="h-3.5 w-3.5" />
+                      Promo / Grupo
+                    </Button>
 
                     <Button
                       size="sm"
@@ -553,6 +585,60 @@ export const StoreCatalogAndCoupons: React.FC<StoreCatalogAndCouponsProps> = ({
             <Button variant="outline" onClick={() => setCpOpen(false)}>Cancelar</Button>
             <Button onClick={handleCreateCoupon} disabled={savingCp}>
               {savingCp ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Criar Cupom'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog: Preço Promocional & Agrupador de Variação */}
+      <Dialog open={!!editingProd} onOpenChange={open => !open && setEditingProd(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Promoção & Agrupamento na Vitrine</DialogTitle>
+          </DialogHeader>
+          {editingProd && (
+            <div className="space-y-4 py-1">
+              <div className="text-xs text-muted-foreground">
+                <p className="font-semibold text-foreground text-sm">{editingProd.name}</p>
+                <p>Preço normal: {formatCurrency(editingProd.sale_price)}</p>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Preço Promocional "Por" (R$ — deixe 0 para remover)</Label>
+                <MoneyInput value={editPromoPrice} onValueChange={setEditPromoPrice} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Chave de Agrupamento (Opcional)</Label>
+                <Input
+                  value={editVariantKey}
+                  onChange={e => setEditVariantKey(e.target.value)}
+                  placeholder="Ex: perfume-intense ou vestido-linho"
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  Produtos com a mesma chave aparecem juntos em um único card com seletor de tamanho/cor/volume.
+                </p>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingProd(null)}>Cancelar</Button>
+            <Button
+              disabled={savingEditProd || !editingProd}
+              onClick={async () => {
+                if (!editingProd) return;
+                try {
+                  setSavingEditProd(true);
+                  await updateProductField(editingProd, {
+                    promotional_price: editPromoPrice > 0 ? editPromoPrice : null,
+                    variant_group_key: editVariantKey.trim() || null,
+                  });
+                  toast({ title: 'Produto atualizado na vitrine!' });
+                  setEditingProd(null);
+                } finally {
+                  setSavingEditProd(false);
+                }
+              }}
+            >
+              {savingEditProd ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Salvar'}
             </Button>
           </DialogFooter>
         </DialogContent>
