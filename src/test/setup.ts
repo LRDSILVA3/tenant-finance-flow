@@ -1,6 +1,42 @@
 import "@testing-library/jest-dom";
 import { cleanup } from "@testing-library/react";
 
+const createMemoryStorage = (): Storage => {
+  let store: Record<string, string> = {};
+  return {
+    get length() {
+      return Object.keys(store).length;
+    },
+    clear: () => {
+      store = {};
+    },
+    getItem: (key: string) => (Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null),
+    key: (index: number) => Object.keys(store)[index] ?? null,
+    removeItem: (key: string) => {
+      delete store[key];
+    },
+    setItem: (key: string, value: string) => {
+      store[key] = String(value);
+    },
+  };
+};
+
+if (typeof globalThis.localStorage === "undefined" || typeof globalThis.localStorage?.getItem !== "function") {
+  const memLocal = createMemoryStorage();
+  Object.defineProperty(globalThis, "localStorage", { value: memLocal, configurable: true, writable: true });
+  if (typeof window !== "undefined") {
+    Object.defineProperty(window, "localStorage", { value: memLocal, configurable: true, writable: true });
+  }
+}
+
+if (typeof globalThis.sessionStorage === "undefined" || typeof globalThis.sessionStorage?.getItem !== "function") {
+  const memSession = createMemoryStorage();
+  Object.defineProperty(globalThis, "sessionStorage", { value: memSession, configurable: true, writable: true });
+  if (typeof window !== "undefined") {
+    Object.defineProperty(window, "sessionStorage", { value: memSession, configurable: true, writable: true });
+  }
+}
+
 Object.defineProperty(window, "matchMedia", {
   writable: true,
   value: (query: string) => ({
