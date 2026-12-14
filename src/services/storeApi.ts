@@ -6,6 +6,7 @@ export interface StoreSettings {
   client_id?: string;
   is_enabled: boolean;
   store_slug: string;
+  custom_domain?: string | null;
   store_name: string;
   bio_description?: string | null;
   segment_label?: string | null;
@@ -311,6 +312,11 @@ export const publicStoreApi = {
     api.get<PublicStorefrontPayload>(`/public/store/${encodeURIComponent(slug)}`, {
       skipAuth: true,
     }),
+  getStorefrontByDomain: (host: string) =>
+    api.get<PublicStorefrontPayload>(
+      `/public/store-by-domain?host=${encodeURIComponent(host)}`,
+      { skipAuth: true },
+    ),
   validateCoupon: (slug: string, code: string, subtotal: number) =>
     api.post<{
       valid: boolean;

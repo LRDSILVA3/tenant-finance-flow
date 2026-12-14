@@ -20,12 +20,18 @@ import Cancellation from "./pages/Cancellation";
 import Scan from "./pages/Scan";
 import PublicStore from "./pages/PublicStore";
 import PublicOrderTracking from "./pages/PublicOrderTracking";
+import { isCustomStoreDomain } from "@/utils/customDomain";
 import { ThemeProvider } from "next-themes";
 
 // Create a client
 const queryClient = new QueryClient();
 
 const App = () => {
+  const customDomain =
+    typeof window !== 'undefined' && isCustomStoreDomain(window.location.hostname)
+      ? window.location.hostname
+      : null;
+
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
@@ -36,21 +42,41 @@ const App = () => {
             <TransactionProvider>
               <FinanceProvider>
                 <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-                  <Routes>
-                    <Route path="/" element={<Landing />} />
-                    <Route path="/app" element={<Index />} />
-                    <Route path="/auth" element={<Auth />} />
-                    <Route path="/admin" element={<Admin />} />
-                    <Route path="/onboarding" element={<Onboarding />} />
-                    <Route path="/termos" element={<Terms />} />
-                    <Route path="/privacidade" element={<Privacy />} />
-                    <Route path="/cancelamento" element={<Cancellation />} />
-                    <Route path="/scan" element={<Scan />} />
-                    <Route path="/loja/:slug" element={<PublicStore />} />
-                    <Route path="/loja/:slug/pedido/:trackingToken" element={<PublicOrderTracking />} />
-                    <Route path="*" element={<NotFound />} />
-                  </Routes>
-                  <SupportWidget />
+                  {customDomain ? (
+                    <Routes>
+                      <Route path="/" element={<PublicStore customDomain={customDomain} />} />
+                      <Route
+                        path="/pedido/:trackingToken"
+                        element={<PublicOrderTracking customDomain={customDomain} />}
+                      />
+                      <Route
+                        path="/loja/:slug/pedido/:trackingToken"
+                        element={<PublicOrderTracking customDomain={customDomain} />}
+                      />
+                      <Route path="*" element={<PublicStore customDomain={customDomain} />} />
+                    </Routes>
+                  ) : (
+                    <>
+                      <Routes>
+                        <Route path="/" element={<Landing />} />
+                        <Route path="/app" element={<Index />} />
+                        <Route path="/auth" element={<Auth />} />
+                        <Route path="/admin" element={<Admin />} />
+                        <Route path="/onboarding" element={<Onboarding />} />
+                        <Route path="/termos" element={<Terms />} />
+                        <Route path="/privacidade" element={<Privacy />} />
+                        <Route path="/cancelamento" element={<Cancellation />} />
+                        <Route path="/scan" element={<Scan />} />
+                        <Route path="/loja/:slug" element={<PublicStore />} />
+                        <Route
+                          path="/loja/:slug/pedido/:trackingToken"
+                          element={<PublicOrderTracking />}
+                        />
+                        <Route path="*" element={<NotFound />} />
+                      </Routes>
+                      <SupportWidget />
+                    </>
+                  )}
                 </BrowserRouter>
               </FinanceProvider>
             </TransactionProvider>

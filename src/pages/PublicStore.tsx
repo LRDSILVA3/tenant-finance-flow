@@ -65,8 +65,12 @@ interface CartItem {
   selectedOptions: SelectedOptionChoice[];
 }
 
-const PublicStore: React.FC = () => {
-  const { slug = '' } = useParams<{ slug: string }>();
+interface PublicStoreProps {
+  customDomain?: string;
+}
+
+const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
+  const { slug: routeSlug = '' } = useParams<{ slug: string }>();
   const navigate = useNavigate();
 
   const [loading, setLoading] = useState(true);
@@ -118,7 +122,9 @@ const PublicStore: React.FC = () => {
       try {
         setLoading(true);
         setError(null);
-        const res = await publicStoreApi.getStorefront(slug);
+        const res = customDomain
+          ? await publicStoreApi.getStorefrontByDomain(customDomain)
+          : await publicStoreApi.getStorefront(routeSlug);
         if (!active) return;
         setData(res);
         if (!res.store.local_delivery_enabled && res.store.pickup_enabled) {
@@ -135,7 +141,9 @@ const PublicStore: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [routeSlug, customDomain]);
+
+  const slug = data?.store?.store_slug || routeSlug;
 
   // Auto-rotate banners
   useEffect(() => {
@@ -352,7 +360,11 @@ const PublicStore: React.FC = () => {
         title: `Pedido #${res.order.order_number} enviado!`,
         description: 'Você pode acompanhar o status em tempo real.',
       });
-      navigate(`/loja/${slug}/pedido/${res.trackingToken}`);
+      navigate(
+        customDomain
+          ? `/pedido/${res.trackingToken}`
+          : `/loja/${slug}/pedido/${res.trackingToken}`,
+      );
     } catch (err) {
       toast({
         title: 'Não foi possível finalizar o pedido',

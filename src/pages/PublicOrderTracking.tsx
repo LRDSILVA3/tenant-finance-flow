@@ -38,8 +38,12 @@ function stepIndex(status: string): number {
   return idx >= 0 ? idx : 0;
 }
 
-const PublicOrderTracking: React.FC = () => {
-  const { slug = '', trackingToken = '' } = useParams<{
+interface PublicOrderTrackingProps {
+  customDomain?: string;
+}
+
+const PublicOrderTracking: React.FC<PublicOrderTrackingProps> = ({ customDomain }) => {
+  const { slug: routeSlug = '', trackingToken = '' } = useParams<{
     slug: string;
     trackingToken: string;
   }>();
@@ -60,7 +64,12 @@ const PublicOrderTracking: React.FC = () => {
   const loadOrder = useCallback(async () => {
     try {
       setError(null);
-      const res = await publicStoreApi.trackOrder(slug, trackingToken);
+      let resolvedSlug = routeSlug;
+      if (!resolvedSlug && customDomain) {
+        const storeRes = await publicStoreApi.getStorefrontByDomain(customDomain);
+        resolvedSlug = storeRes.store.store_slug;
+      }
+      const res = await publicStoreApi.trackOrder(resolvedSlug, trackingToken);
       setOrder(res.order);
       setItems(res.items || []);
       setStore(res.store);
@@ -69,7 +78,7 @@ const PublicOrderTracking: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [slug, trackingToken]);
+  }, [routeSlug, customDomain, trackingToken]);
 
   useEffect(() => {
     loadOrder();
@@ -104,7 +113,7 @@ const PublicOrderTracking: React.FC = () => {
         <h1 className="text-xl font-bold">Pedido não encontrado</h1>
         <p className="text-sm text-muted-foreground max-w-sm">{error}</p>
         <Button asChild>
-          <Link to={`/loja/${slug}`}>Voltar para a Loja</Link>
+          <Link to={customDomain ? '/' : `/loja/${routeSlug}`}>Voltar para a Loja</Link>
         </Button>
       </div>
     );
@@ -126,7 +135,7 @@ const PublicOrderTracking: React.FC = () => {
       <header className="sticky top-0 z-20 bg-background border-b px-4 py-3">
         <div className="max-w-xl mx-auto flex items-center justify-between gap-3">
           <Link
-            to={`/loja/${store.store_slug}`}
+            to={customDomain ? '/' : `/loja/${store.store_slug}`}
             className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="h-4 w-4" />

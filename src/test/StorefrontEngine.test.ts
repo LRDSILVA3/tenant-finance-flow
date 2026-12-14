@@ -4,6 +4,7 @@ import {
   resolveSectionProducts,
   getEffectivePrice,
 } from '@/utils/storefrontGrouping';
+import { isCustomStoreDomain } from '@/utils/customDomain';
 import { StoreProduct, StoreSection } from '@/services/storeApi';
 
 const sampleProducts: StoreProduct[] = [
@@ -109,5 +110,13 @@ describe('Storefront Variant Grouping & Dynamic Sections', () => {
       is_active: true,
     };
     expect(resolveSectionProducts(manualSection, grouped)).toHaveLength(1);
+  });
+
+  it('detects merchant custom domains while excluding SaaS platform hosts and local IPs', () => {
+    expect(isCustomStoreDomain('localhost')).toBe(false);
+    expect(isCustomStoreDomain('192.168.1.13')).toBe(false);
+    expect(isCustomStoreDomain('previna.newfeel.com.br')).toBe(false);
+    expect(isCustomStoreDomain('loja.atelieraura.com.br')).toBe(true);
+    expect(isCustomStoreDomain('www.minhaloja.com.br')).toBe(true);
   });
 });

@@ -23,11 +23,13 @@ import {
 import {
   Copy,
   ExternalLink,
+  Globe,
   Loader2,
   QrCode,
   Save,
   Upload,
 } from 'lucide-react';
+import { getCnameTargetHost } from '@/utils/customDomain';
 
 interface StoreSettingsPanelProps {
   clientId: string;
@@ -66,6 +68,7 @@ export const StoreSettingsPanel: React.FC<StoreSettingsPanelProps> = ({
   const [form, setForm] = useState<StoreSettings>({
     is_enabled: true,
     store_slug: slugify(defaultStoreName || 'minha-loja'),
+    custom_domain: '',
     store_name: defaultStoreName || 'Minha Loja',
     bio_description: '',
     segment_label: 'Moda & Roupas',
@@ -483,6 +486,83 @@ export const StoreSettingsPanel: React.FC<StoreSettingsPanelProps> = ({
           </CardContent>
         </Card>
       </div>
+
+      {/* Domínio Próprio (White-Label DNS) */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <Globe className="h-4 w-4 text-primary" />
+            Domínio Próprio (White-Label)
+          </CardTitle>
+          <CardDescription>
+            Opcional: conecte seu próprio endereço (ex: loja.suamarca.com.br) para abrir sua vitrine direto na raiz sem /loja/slug.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-1.5 max-w-md">
+            <Label>Seu Domínio ou Subdomínio</Label>
+            <Input
+              value={form.custom_domain || ''}
+              onChange={e =>
+                setForm(p => ({
+                  ...p,
+                  custom_domain: e.target.value
+                    .toLowerCase()
+                    .replace(/^https?:\/\//, '')
+                    .replace(/\/.*$/, '')
+                    .trim(),
+                }))
+              }
+              placeholder="Ex: loja.suaempresa.com.br"
+            />
+          </div>
+
+          {form.custom_domain && form.custom_domain.includes('.') && (
+            <div className="rounded-lg border bg-muted/40 p-3.5 space-y-2 text-xs">
+              <p className="font-semibold text-foreground">
+                Configure este apontamento DNS no seu provedor (Registro.br, Cloudflare, GoDaddy):
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                <div className="p-2 rounded bg-background border">
+                  <span className="text-[10px] uppercase text-muted-foreground block">Tipo</span>
+                  <span className="font-mono font-semibold">CNAME</span>
+                </div>
+                <div className="p-2 rounded bg-background border">
+                  <span className="text-[10px] uppercase text-muted-foreground block">Nome / Host</span>
+                  <span className="font-mono font-semibold">
+                    {form.custom_domain.split('.').length > 2
+                      ? form.custom_domain.split('.')[0]
+                      : '@'}
+                  </span>
+                </div>
+                <div className="p-2 rounded bg-background border flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-[10px] uppercase text-muted-foreground block">Destino / Valor</span>
+                    <span className="font-mono font-semibold truncate block">
+                      {getCnameTargetHost()}
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="h-7 w-7 shrink-0"
+                    onClick={() => {
+                      navigator.clipboard.writeText(getCnameTargetHost());
+                      toast({ title: 'Destino CNAME copiado!' });
+                    }}
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Após salvar aqui e criar o CNAME no seu DNS, o SSL (HTTPS) é ativado automaticamente pelo Cloudflare for SaaS.
+              </p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="flex justify-end">
         <Button type="submit" disabled={saving} className="gap-2">

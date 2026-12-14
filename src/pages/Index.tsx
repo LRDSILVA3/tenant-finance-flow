@@ -5,7 +5,17 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useFinance } from '@/contexts/FinanceContext';
 import { Header } from '@/components/layout/Header';
-import { Navigation } from '@/components/layout/Navigation';
+import { Sidebar } from '@/components/layout/Sidebar';
+import { CommandPalette } from '@/components/layout/CommandPalette';
+import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
+import { AppView, findNavBreadcrumb } from '@/config/navigationConfig';
+import {
+  storeAdminApi,
+  subscribeStoreChannel,
+  playNewOrderChime,
+} from '@/services/storeApi';
+import { toast } from '@/hooks/use-toast';
+import { BellRing, ChevronRight, Search } from 'lucide-react';
 import { Dashboard } from '@/components/dashboard/Dashboard';
 import { Settings } from '@/components/settings/Settings';
 import { Transactions } from '@/components/transactions/Transactions';
@@ -26,7 +36,7 @@ import { SystemTour } from '@/components/layout/SystemTour';
 import { BusinessTutorialDialog } from '@/components/tutorials/BusinessTutorialDialog';
 import { cn } from '@/lib/utils';
 
-type View = 'dashboard' | 'transactions' | 'receivables' | 'payables' | 'orders' | 'service_orders' | 'store_pos' | 'online_store' | 'customers' | 'suppliers' | 'schedule' | 'inventory' | 'reports' | 'settings' | 'notifications';
+type View = AppView;
 
 const Index: React.FC = () => {
   const navigate = useNavigate();
@@ -35,9 +45,11 @@ const Index: React.FC = () => {
     authLoading, 
     userProfile,
     clients, 
+    currentClient,
     loadingClients,
     currentSubscription, 
     loadingSubscription, 
+    businessSegment = 'full',
     t 
   } = useFinance();
   const [currentView, setCurrentView] = useState<View>('dashboard');
@@ -45,6 +57,74 @@ const Index: React.FC = () => {
   const [activeReportTab, setActiveReportTab] = useState<string>('dre');
   const [isTourOpen, setIsTourOpen] = useState(false);
   const [isTutorialsOpen, setIsTutorialsOpen] = useState(false);
+  const [isCommandOpen, setIsCommandOpen] = useState(false);
+  const [pendingOnlineOrdersCount, setPendingOnlineOrdersCount] = useState(0);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('tf_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem('tf_sidebar_collapsed', String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  // Fetch & watch pending online store orders globally across the ERP
+  useEffect(() => {
+    const clientId = currentClient?.id;
+    if (!isAuthenticated || !clientId) {
+      setPendingOnlineOrdersCount(0);
+      return;
+    }
+
+    let active = true;
+    const refreshPendingCount = async () => {
+      try {
+        const res = await storeAdminApi.listOnlineOrders(clientId);
+        if (!active) return;
+        const received = (res.orders || []).filter(
+          o => (o.fulfillment_status || 'received') === 'received' && o.status !== 'cancelled',
+        ).length;
+        setPendingOnlineOrdersCount(received);
+      } catch {
+        // store may not be enabled yet
+      }
+    };
+
+    refreshPendingCount();
+
+    const unsubscribe = subscribeStoreChannel(
+      `store_orders:${clientId}`,
+      (event, payload) => {
+        if (event === 'new_order') {
+          playNewOrderChime();
+          toast({
+            title: `Novo Pedido Online #${payload.orderNumber || ''}!`,
+            description: `${payload.customerName || 'Cliente'} acabou de comprar na sua vitrine.`,
+          });
+          refreshPendingCount();
+        } else if (event === 'order_updated') {
+          refreshPendingCount();
+        }
+      },
+      true,
+    );
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [isAuthenticated, currentClient?.id]);
 
   useEffect(() => {
     (window as any).__setView = (view: View, reportTab?: string) => {
@@ -158,6 +238,12 @@ const Index: React.FC = () => {
     }
   };
 
+  const breadcrumb = findNavBreadcrumb(
+    currentView,
+    businessSegment,
+    Boolean(userProfile?.isAdmin),
+  );
+
   return (
     <div className="h-[100dvh] max-h-[100dvh] flex flex-col overflow-hidden bg-background">
       <Header 
@@ -165,20 +251,83 @@ const Index: React.FC = () => {
         onStartTour={() => setIsTourOpen(true)}
         onOpenTutorials={() => setIsTutorialsOpen(true)}
       />
-      <Navigation 
-        currentView={currentView} 
-        onViewChange={setCurrentView} 
-        currentReportTab={activeReportTab}
-        onReportTabChange={setActiveReportTab}
+
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        <Sidebar
+          currentView={currentView}
+          onViewChange={setCurrentView}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={toggleSidebar}
+          onOpenCommandPalette={() => setIsCommandOpen(true)}
+          pendingOnlineOrdersCount={pendingOnlineOrdersCount}
+        />
+
+        <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-muted/20">
+          {/* Context Breadcrumb & Live Online Order Alert Bar */}
+          {currentView !== 'store_pos' && (
+            <div className="h-10 shrink-0 border-b border-border/60 bg-background/80 backdrop-blur-sm px-4 sm:px-6 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground min-w-0">
+                <span className="truncate">{breadcrumb.pillarLabel}</span>
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                <span className="font-semibold text-foreground truncate">
+                  {breadcrumb.itemLabel}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {pendingOnlineOrdersCount > 0 && currentView !== 'online_store' && (
+                  <button
+                    type="button"
+                    onClick={() => setCurrentView('online_store')}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors shadow-sm"
+                  >
+                    <BellRing className="h-3.5 w-3.5 animate-bounce" />
+                    <span>
+                      {pendingOnlineOrdersCount}{' '}
+                      {pendingOnlineOrdersCount === 1
+                        ? 'pedido online novo'
+                        : 'pedidos online novos'}
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setIsCommandOpen(true)}
+                  className="md:hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-border bg-card text-xs text-muted-foreground"
+                >
+                  <Search className="h-3.5 w-3.5" />
+                  <span>Buscar</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          <main
+            className={cn(
+              'flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-6',
+              currentView === 'store_pos'
+                ? 'py-1.5 px-2 sm:px-4 pb-16 md:pb-2 overflow-hidden flex flex-col min-h-0 h-full max-w-full'
+                : 'py-4 sm:py-6 pb-24 md:pb-12 overflow-y-auto',
+            )}
+          >
+            {renderView()}
+          </main>
+        </div>
+      </div>
+
+      <MobileBottomNav
+        currentView={currentView}
+        onViewChange={setCurrentView}
+        pendingOnlineOrdersCount={pendingOnlineOrdersCount}
       />
-      <main className={cn(
-        "flex-1 container px-3 sm:px-6",
-        currentView === 'store_pos'
-          ? "py-1.5 px-2 sm:px-6 pb-16 md:pb-2 overflow-hidden flex flex-col min-h-0 h-full max-w-full"
-          : "py-4 sm:py-6 pb-24 md:pb-20 overflow-y-auto"
-      )}>
-        {renderView()}
-      </main>
+
+      <CommandPalette
+        open={isCommandOpen}
+        onOpenChange={setIsCommandOpen}
+        onNavigate={setCurrentView}
+      />
+
       <SystemTour 
         open={isTourOpen} 
         onClose={() => setIsTourOpen(false)}
