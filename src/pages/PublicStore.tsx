@@ -26,6 +26,7 @@ import {
   publicStoreApi,
   PublicStorefrontPayload,
   StoreProduct,
+  ShippingQuoteResult,
   resolveMediaUrl,
 } from '@/services/storeApi';
 import {
@@ -41,6 +42,7 @@ import {
   Loader2,
   MapPin,
   Minus,
+  Package,
   Plus,
   Search,
   ShoppingBag,
@@ -95,7 +97,8 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
   // Checkout Form
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
-  const [deliveryType, setDeliveryType] = useState<'local_delivery' | 'pickup'>('local_delivery');
+  const [deliveryType, setDeliveryType] = useState<'local_delivery' | 'shipping' | 'pickup'>('local_delivery');
+  const [selectedShippingServiceId, setSelectedShippingServiceId] = useState<string | null>(null);
   const [zipCode, setZipCode] = useState('');
   const [street, setStreet] = useState('');
   const [number, setNumber] = useState('');
@@ -105,6 +108,8 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
   const [stateUf, setStateUf] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'pix' | 'pay_on_delivery' | 'whatsapp'>('pix');
   const [notes, setNotes] = useState('');
+  const [shippingQuote, setShippingQuote] = useState<ShippingQuoteResult | null>(null);
+  const [quotingShipping, setQuotingShipping] = useState(false);
 
   // Coupon
   const [couponInput, setCouponInput] = useState('');
@@ -127,8 +132,14 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
           : await publicStoreApi.getStorefront(routeSlug);
         if (!active) return;
         setData(res);
-        if (!res.store.local_delivery_enabled && res.store.pickup_enabled) {
-          setDeliveryType('pickup');
+        if (
+          !(res.store.enable_local_delivery ?? res.store.local_delivery_enabled)
+        ) {
+          if (res.store.enable_shipping ?? res.store.shipping_enabled) {
+            setDeliveryType('shipping');
+          } else if (res.store.enable_pickup ?? res.store.pickup_enabled) {
+            setDeliveryType('pickup');
+          }
         }
       } catch (err) {
         if (!active) return;
@@ -269,6 +280,9 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
   const shippingAmount = useMemo(() => {
     if (!data?.store || deliveryType === 'pickup') return 0;
     if (appliedCoupon?.freeShipping) return 0;
+    if (shippingQuote && shippingQuote.deliveryType === deliveryType) {
+      return Number(shippingQuote.fee || 0);
+    }
     if (
       data.store.free_shipping_above &&
       data.store.free_shipping_above > 0 &&
@@ -276,8 +290,66 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
     ) {
       return 0;
     }
-    return Number(data.store.default_delivery_fee || 0);
-  }, [data?.store, deliveryType, subtotal, appliedCoupon]);
+    if (deliveryType === 'shipping') {
+      return Number(data.store.national_shipping_fee || 0);
+    }
+    return Number(data.store.local_delivery_fee ?? data.store.default_delivery_fee ?? 0);
+  }, [data?.store, deliveryType, subtotal, appliedCoupon, shippingQuote]);
+
+  // Quote dynamic distance-based or national shipping whenever delivery address, service, or subtotal changes
+  useEffect(() => {
+    if (!data?.store?.store_slug) return;
+    if (deliveryType === 'pickup') {
+      setShippingQuote(null);
+      return;
+    }
+    const cleanZip = zipCode.replace(/\D/g, '');
+    if (cleanZip.length !== 8 && !street.trim()) {
+      setShippingQuote(null);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        setQuotingShipping(true);
+        const quote = await publicStoreApi.quoteShipping(data.store.store_slug, {
+          subtotal,
+          deliveryType,
+          shippingServiceId: selectedShippingServiceId,
+          address: {
+            zipCode,
+            street,
+            number,
+            neighborhood,
+            city,
+            state: stateUf,
+          },
+        });
+        if (!cancelled) setShippingQuote(quote);
+      } catch {
+        if (!cancelled) setShippingQuote(null);
+      } finally {
+        if (!cancelled) setQuotingShipping(false);
+      }
+    }, 500);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    data?.store?.store_slug,
+    deliveryType,
+    selectedShippingServiceId,
+    subtotal,
+    zipCode,
+    street,
+    number,
+    neighborhood,
+    city,
+    stateUf,
+  ]);
 
   const discountAmount = appliedCoupon?.discountAmount || 0;
   const grandTotal = Math.max(0, subtotal - discountAmount + shippingAmount);
@@ -329,7 +401,7 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
       toast({ title: 'Preencha seu nome e WhatsApp', variant: 'destructive' });
       return;
     }
-    if (deliveryType === 'local_delivery' && (!street.trim() || !number.trim())) {
+    if (deliveryType !== 'pickup' && (!street.trim() || !number.trim())) {
       toast({ title: 'Informe rua e número para entrega', variant: 'destructive' });
       return;
     }
@@ -340,8 +412,9 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
         deliveryType,
+        shippingServiceId: deliveryType === 'shipping' ? selectedShippingServiceId : null,
         shippingAddress:
-          deliveryType === 'local_delivery'
+          deliveryType !== 'pickup'
             ? { zipCode, street, number, complement, neighborhood, city, state: stateUf }
             : null,
         paymentMethod,
@@ -1058,8 +1131,8 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
                 {/* Delivery Type */}
                 <div className="space-y-2">
                   <Label>Como deseja receber?</Label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {store.local_delivery_enabled && (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {(store.enable_local_delivery ?? store.local_delivery_enabled) && (
                       <button
                         type="button"
                         onClick={() => setDeliveryType('local_delivery')}
@@ -1070,10 +1143,28 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
                         }`}
                       >
                         <Truck className="h-4 w-4" />
-                        Entrega ({shippingAmount === 0 ? 'Grátis' : formatCurrency(shippingAmount)})
+                        <span>
+                          Entrega Local ({quotingShipping && deliveryType === 'local_delivery' ? '...' : deliveryType === 'local_delivery' && shippingAmount === 0 ? 'Grátis' : deliveryType === 'local_delivery' ? formatCurrency(shippingAmount) : formatCurrency(Number(store.local_delivery_fee ?? store.default_delivery_fee ?? 0))})
+                        </span>
                       </button>
                     )}
-                    {store.pickup_enabled && (
+                    {(store.enable_shipping ?? store.shipping_enabled) && (
+                      <button
+                        type="button"
+                        onClick={() => setDeliveryType('shipping')}
+                        className={`p-3 rounded-lg border text-xs font-medium flex flex-col items-center gap-1 ${
+                          deliveryType === 'shipping'
+                            ? 'border-primary bg-primary/5 text-primary'
+                            : ''
+                        }`}
+                      >
+                        <Package className="h-4 w-4" />
+                        <span>
+                          Correios / Envio ({quotingShipping && deliveryType === 'shipping' ? '...' : deliveryType === 'shipping' && shippingAmount === 0 ? 'Grátis' : deliveryType === 'shipping' ? formatCurrency(shippingAmount) : store.national_shipping_fee ? formatCurrency(Number(store.national_shipping_fee)) : 'Calcular'})
+                        </span>
+                      </button>
+                    )}
+                    {(store.enable_pickup ?? store.pickup_enabled) && (
                       <button
                         type="button"
                         onClick={() => setDeliveryType('pickup')}
@@ -1090,11 +1181,23 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
                   </div>
                 </div>
 
-                {deliveryType === 'local_delivery' && (
+                {deliveryType === 'pickup' && (store.store_address || store.address_display) && (
+                  <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs space-y-1">
+                    <p className="font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                      <MapPin className="h-3.5 w-3.5" />
+                      Endereço para Retirada na Loja
+                    </p>
+                    <p className="text-emerald-700 dark:text-emerald-400">
+                      {store.store_address || store.address_display}
+                    </p>
+                  </div>
+                )}
+
+                {deliveryType !== 'pickup' && (
                   <div className="space-y-2.5 p-3 rounded-lg bg-muted/40 border">
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
-                        <Label className="text-xs">CEP</Label>
+                        <Label className="text-xs">CEP *</Label>
                         <Input
                           value={zipCode}
                           onChange={e => handleCepLookup(e.target.value)}
@@ -1136,6 +1239,111 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
                         />
                       </div>
                     </div>
+                    {deliveryType === 'shipping' && (
+                      <div className="grid grid-cols-3 gap-2">
+                        <div className="col-span-2 space-y-1">
+                          <Label className="text-xs">Cidade *</Label>
+                          <Input
+                            required
+                            value={city}
+                            onChange={e => setCity(e.target.value)}
+                            placeholder="Cidade"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-xs">UF *</Label>
+                          <Input
+                            required
+                            maxLength={2}
+                            value={stateUf}
+                            onChange={e => setStateUf(e.target.value.toUpperCase())}
+                            placeholder="SP"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {deliveryType === 'shipping' && shippingQuote?.carrierOptions && shippingQuote.carrierOptions.length > 0 && (
+                      <div className="space-y-1.5 pt-1">
+                        <Label className="text-xs font-semibold">Escolha a modalidade de envio:</Label>
+                        <div className="space-y-1.5">
+                          {shippingQuote.carrierOptions.map(opt => {
+                            const active = (shippingQuote.selectedService?.id || selectedShippingServiceId) === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => setSelectedShippingServiceId(opt.id)}
+                                className={`w-full p-2.5 rounded-md border text-xs flex items-center justify-between text-left ${
+                                  active ? 'border-primary bg-primary/5 font-semibold' : 'bg-background'
+                                }`}
+                              >
+                                <span>
+                                  {opt.company} — {opt.name}
+                                  {opt.deliveryDays ? ` (${opt.deliveryDays} dias úteis)` : store.national_shipping_days ? ` (${store.national_shipping_days})` : ''}
+                                </span>
+                                <span>{shippingAmount === 0 && active ? 'Grátis' : formatCurrency(opt.price)}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {shippingQuote && (
+                      <div
+                        className={`p-2.5 rounded-md text-xs border ${
+                          shippingQuote.allowed
+                            ? 'bg-background border-border text-foreground'
+                            : 'bg-destructive/10 border-destructive/30 text-destructive'
+                        }`}
+                      >
+                        {shippingQuote.allowed ? (
+                          <div className="flex items-center justify-between gap-2">
+                            <span>
+                              {deliveryType === 'shipping'
+                                ? `📦 ${shippingQuote.selectedService?.name || 'Envio Nacional'}${shippingQuote.estimatedDays ? ` (${shippingQuote.estimatedDays})` : ''}`
+                                : shippingQuote.distanceKm !== null
+                                  ? `📍 Distância: ${shippingQuote.distanceKm.toFixed(1)} km${shippingQuote.estimatedMinutes ? ` (~${shippingQuote.estimatedMinutes} min)` : ''}`
+                                  : '🚚 Entrega local'}
+                            </span>
+                            <span className="font-semibold">
+                              {shippingAmount === 0 ? 'Frete Grátis' : formatCurrency(shippingAmount)}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="space-y-1.5">
+                            <p className="font-medium">{shippingQuote.message}</p>
+                            {shippingQuote.reason === 'OUT_OF_RADIUS' && (
+                              <div className="flex flex-wrap gap-2">
+                                {(store.enable_shipping ?? store.shipping_enabled) && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="default"
+                                    className="h-7 text-xs"
+                                    onClick={() => setDeliveryType('shipping')}
+                                  >
+                                    Enviar por Correios / Transportadora
+                                  </Button>
+                                )}
+                                {(store.enable_pickup ?? store.pickup_enabled) && (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 text-xs"
+                                    onClick={() => setDeliveryType('pickup')}
+                                  >
+                                    Trocar para Retirada na Loja
+                                  </Button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
 

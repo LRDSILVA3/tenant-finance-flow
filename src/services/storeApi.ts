@@ -1,6 +1,43 @@
 import { api, getBackendOrigin, getWsUrl, AUTH_TOKEN_STORAGE_KEY } from '@/services/api';
 import { compressImage } from '@/utils/imageUpload';
 
+export interface DeliveryRadiusTier {
+  max_km: number;
+  fee: number;
+  min_order_amount?: number;
+  estimated_minutes?: number;
+}
+
+export interface ShippingCarrierOption {
+  id: string;
+  name: string;
+  company: string;
+  price: number;
+  deliveryDays: number | null;
+}
+
+export interface ShippingQuoteResult {
+  allowed: boolean;
+  reason?: 'PICKUP_DISABLED' | 'DELIVERY_DISABLED' | 'SHIPPING_DISABLED' | 'OUT_OF_RADIUS' | 'MIN_ORDER_NOT_MET' | 'ADDRESS_NOT_FOUND';
+  message?: string;
+  deliveryType: 'pickup' | 'local_delivery' | 'shipping';
+  fee: number;
+  distanceKm: number | null;
+  distanceSource?: 'osrm' | 'haversine' | null;
+  estimatedMinutes: number | null;
+  estimatedDays?: string | null;
+  maxRadiusKm: number;
+  minOrderAmount: number;
+  meetsMinOrder: boolean;
+  freeShippingAbove: number | null;
+  freeShippingRemaining: number | null;
+  pickupAddress?: string | null;
+  customerLat?: number | null;
+  customerLng?: number | null;
+  carrierOptions?: ShippingCarrierOption[];
+  selectedService?: ShippingCarrierOption | null;
+}
+
 export interface StoreSettings {
   id?: string;
   client_id?: string;
@@ -17,13 +54,37 @@ export interface StoreSettings {
   whatsapp_number?: string | null;
   instagram_handle?: string | null;
   address_display?: string | null;
+  store_cep?: string | null;
+  store_address?: string | null;
+  store_lat?: number | null;
+  store_lng?: number | null;
+  max_delivery_radius_km?: number;
+  delivery_pricing_mode?: 'fixed' | 'per_km' | 'tiers';
+  delivery_base_fee?: number;
+  delivery_fee_per_km?: number;
+  min_delivery_order_amount?: number;
+  delivery_radius_tiers?: DeliveryRadiusTier[];
   estimated_delivery_time?: string | null;
   min_order_value: number;
+  min_order_amount?: number;
   default_delivery_fee: number;
+  local_delivery_fee?: number;
   free_shipping_above?: number | null;
   pickup_enabled: boolean;
+  enable_pickup?: boolean;
   local_delivery_enabled: boolean;
+  enable_local_delivery?: boolean;
   shipping_enabled: boolean;
+  enable_shipping?: boolean;
+  national_shipping_fee?: number;
+  national_shipping_days?: string | null;
+  melhor_envio_token?: string | null;
+  melhor_envio_sandbox?: boolean;
+  has_melhor_envio?: boolean;
+  default_package_weight_kg?: number;
+  default_package_height_cm?: number;
+  default_package_width_cm?: number;
+  default_package_length_cm?: number;
   accept_pix: boolean;
   accept_card_on_delivery: boolean;
   accept_cash_on_delivery: boolean;
@@ -231,6 +292,22 @@ export const storeAdminApi = {
     api.get<{ settings: StoreSettings | null }>('/store/settings', { clientId }),
   saveSettings: (clientId: string, body: Partial<StoreSettings>) =>
     api.put<{ settings: StoreSettings }>('/store/settings', body, { clientId }),
+  geocodeAddress: (
+    clientId: string,
+    address: {
+      zipCode?: string;
+      street?: string;
+      number?: string;
+      city?: string;
+      state?: string;
+      query?: string;
+    },
+  ) =>
+    api.post<{ lat: number; lng: number; displayName?: string; provider: string }>(
+      '/store/geocode',
+      address,
+      { clientId },
+    ),
 
   listBanners: (clientId: string) =>
     api.get<{ banners: StoreBanner[] }>('/store/banners', { clientId }),
@@ -328,6 +405,22 @@ export const publicStoreApi = {
       { code, subtotal },
       { skipAuth: true },
     ),
+  quoteShipping: (
+    slug: string,
+    payload: {
+      subtotal: number;
+      deliveryType: 'pickup' | 'local_delivery' | 'shipping';
+      address?: StoreOnlineOrder['shipping_address'];
+      lat?: number | null;
+      lng?: number | null;
+      shippingServiceId?: string | null;
+    },
+  ) =>
+    api.post<ShippingQuoteResult>(
+      `/public/store/${encodeURIComponent(slug)}/shipping-quote`,
+      payload,
+      { skipAuth: true },
+    ),
   checkout: (
     slug: string,
     payload: {
@@ -336,6 +429,7 @@ export const publicStoreApi = {
       customerEmail?: string | null;
       customerDocument?: string | null;
       deliveryType: 'pickup' | 'local_delivery' | 'shipping';
+      shippingServiceId?: string | null;
       shippingAddress?: StoreOnlineOrder['shipping_address'];
       paymentMethod: 'pix' | 'pay_on_delivery' | 'whatsapp' | 'card';
       couponCode?: string | null;
