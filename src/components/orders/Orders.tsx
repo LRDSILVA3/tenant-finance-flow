@@ -14,6 +14,16 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -118,6 +128,8 @@ export const Orders: React.FC<{ onNavigateToStorePos?: () => void }> = ({ onNavi
   const [quickCustomerPhone, setQuickCustomerPhone] = useState('');
   const [quickCustomerDoc, setQuickCustomerDoc] = useState('');
   const [savingCustomer, setSavingCustomer] = useState(false);
+  const [orderToCancel, setOrderToCancel] = useState<Order | null>(null);
+  const [cancellingOrder, setCancellingOrder] = useState(false);
 
   // Leitor de Código de Barras / Scanner Realtime
   const [isScanModalOpen, setIsScanModalOpen] = useState(false);
@@ -854,10 +866,16 @@ export const Orders: React.FC<{ onNavigateToStorePos?: () => void }> = ({ onNavi
     }
   };
 
-  // ─── Cancelamento de Pedido ──────────────────────────────────────────────
-  const handleCancelOrder = async (order: Order) => {
-    if (!confirm(`Deseja realmente cancelar o Pedido #${order.orderNumber}?`)) return;
+  // ─── Cancelamento de Pedido (via Modal de Confirmação) ───────────────────
+  const handleCancelOrder = (order: Order) => {
+    setOrderToCancel(order);
+  };
+
+  const confirmCancelOrder = async () => {
+    if (!orderToCancel || !currentClient) return;
+    const order = orderToCancel;
     try {
+      setCancellingOrder(true);
       // Se estava completed, estorna o estoque
       if (order.status === 'completed') {
         for (const item of order.items || []) {
@@ -892,12 +910,38 @@ export const Orders: React.FC<{ onNavigateToStorePos?: () => void }> = ({ onNavi
         description: `O Pedido #${order.orderNumber} foi cancelado.`,
       });
 
+      setOrderToCancel(null);
       await loadProducts();
       await loadOrders();
       await loadTransactions();
     } catch (err) {
       console.error('Erro ao cancelar pedido:', err);
       toast({ title: 'Erro ao cancelar pedido', variant: 'destructive' });
+    } finally {
+      setCancellingOrder(false);
+    }
+  };
+
+  // ─── Retomar Pedido Cancelado ─────────────────────────────────────────────
+  const handleResumeOrder = async (order: Order) => {
+    if (!currentClient) return;
+    try {
+      const { error } = await supabase
+        .from('orders')
+        .update({ status: 'draft' })
+        .eq('id', order.id);
+
+      if (error) throw error;
+
+      toast({
+        title: 'Pedido Retomado! 🔄',
+        description: `O Pedido #${order.orderNumber} voltou para Orçamento. Você pode aprová-lo ou editá-lo no carrinho.`,
+      });
+
+      await loadOrders();
+    } catch (err) {
+      console.error('Erro ao retomar pedido:', err);
+      toast({ title: 'Erro ao retomar pedido', variant: 'destructive' });
     }
   };
 
@@ -1804,9 +1848,22 @@ export const Orders: React.FC<{ onNavigateToStorePos?: () => void }> = ({ onNavi
                                   )}
 
                                   {order.status === 'cancelled' && (
-                                    <DropdownMenuItem disabled className="text-muted-foreground text-[11px]">
-                                      Pedido Cancelado
-                                    </DropdownMenuItem>
+                                    <>
+                                      <DropdownMenuItem
+                                        onClick={() => handleResumeOrder(order)}
+                                        className="gap-2 text-emerald-600 font-semibold cursor-pointer"
+                                      >
+                                        <RotateCcw className="h-4 w-4" />
+                                        Retomar Pedido
+                                      </DropdownMenuItem>
+                                      <DropdownMenuItem
+                                        onClick={() => handleLoadDraftToCart(order)}
+                                        className="gap-2 cursor-pointer"
+                                      >
+                                        <Edit3 className="h-4 w-4 text-primary" />
+                                        Editar no Carrinho
+                                      </DropdownMenuItem>
+                                    </>
                                   )}
                                 </DropdownMenuContent>
                               </DropdownMenu>
@@ -2097,6 +2154,50 @@ export const Orders: React.FC<{ onNavigateToStorePos?: () => void }> = ({ onNavi
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Modal de Confirmação de Cancelamento de Pedido */}
+      <AlertDialog
+        open={!!orderToCancel}
+        onOpenChange={(open) => {
+          if (!open && !cancellingOrder) setOrderToCancel(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="h-5 w-5" />
+              Cancelar Pedido #{orderToCancel?.orderNumber}?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="space-y-2 text-sm">
+              <span className="block">
+                Tem certeza que deseja cancelar o pedido{' '}
+                <strong>#{orderToCancel?.orderNumber}</strong>
+                {orderToCancel?.customer?.name ? ` de ${orderToCancel.customer.name}` : ''}{' '}
+                no valor de{' '}
+                <strong>{orderToCancel ? formatCurrency(orderToCancel.totalAmount) : ''}</strong>?
+              </span>
+              {orderToCancel?.status === 'completed' && (
+                <span className="block text-amber-600 dark:text-amber-400 font-medium">
+                  Os produtos deste pedido serão devolvidos automaticamente ao estoque.
+                </span>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={cancellingOrder}>Voltar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                confirmCancelOrder();
+              }}
+              disabled={cancellingOrder}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {cancellingOrder ? 'Cancelando...' : 'Confirmar Cancelamento'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

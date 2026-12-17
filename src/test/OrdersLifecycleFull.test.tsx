@@ -438,9 +438,6 @@ describe('100% Order Lifecycle & Stock Integrity Test Suite', () => {
       },
     ];
 
-    // Mock confirm dialog
-    vi.stubGlobal('confirm', vi.fn().mockReturnValue(true));
-
     render(<Orders />);
 
     // Vai para o Histórico
@@ -452,11 +449,20 @@ describe('100% Order Lifecycle & Stock Integrity Test Suite', () => {
       expect(screen.getByText('#PED-0050')).toBeInTheDocument();
     });
 
-    // Clica no item de menu "Cancelar Pedido"
+    // Clica no item de menu "Cancelar Pedido" -> deve abrir o modal de confirmação sem cancelar ainda
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Cancelar Pedido/i })).toBeInTheDocument();
     });
     fireEvent.click(screen.getByRole('button', { name: /Cancelar Pedido/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Cancelar Pedido #PED-0050\?/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Confirmar Cancelamento/i })).toBeInTheDocument();
+    });
+    expect(dbOrders.find((o) => o.id === 'ord-para-cancelar').status).toBe('completed');
+
+    // Confirma o cancelamento dentro do modal
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar Cancelamento/i }));
 
     await waitFor(() => {
       // Status atualizado para cancelled
@@ -547,5 +553,58 @@ describe('100% Order Lifecycle & Stock Integrity Test Suite', () => {
     expect(screen.getByText('O carrinho está vazio.')).toBeInTheDocument();
     // O botão de finalizar pedido não é renderizado
     expect(screen.queryByRole('button', { name: /Finalizar Pedido/i })).not.toBeInTheDocument();
+  });
+
+  it('Fluxo 7: Deve retomar pedido cancelado para Orçamento (draft) pela opção Retomar Pedido', async () => {
+    dbOrders = [
+      {
+        id: 'ord-cancelado-retomar',
+        client_id: 'client-1',
+        order_number: 'PED-0088',
+        status: 'cancelled',
+        subtotal_amount: 100.0,
+        discount_amount: 0,
+        total_amount: 100.0,
+        payment_method: 'pix',
+        payment_status: 'paid',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    ];
+    dbOrderItems = [
+      {
+        id: 'item-retomar-1',
+        order_id: 'ord-cancelado-retomar',
+        product_id: 'prod-mouse',
+        quantity: 1,
+        unit_price: 100,
+        cost_price: 45,
+        discount_amount: 0,
+        total_price: 100,
+      },
+    ];
+
+    render(<Orders />);
+
+    const historyTabs = screen.getAllByRole('tab');
+    const historyTab = historyTabs.find((t) => t.textContent?.includes('Histórico')) || historyTabs[1];
+    fireEvent.click(historyTab);
+
+    await waitFor(() => {
+      expect(screen.getByText('#PED-0088')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Retomar Pedido/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Retomar Pedido/i }));
+
+    await waitFor(() => {
+      const resumed = dbOrders.find((o) => o.id === 'ord-cancelado-retomar');
+      expect(resumed.status).toBe('draft');
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Pedido Retomado! 🔄',
+        })
+      );
+    });
   });
 });
