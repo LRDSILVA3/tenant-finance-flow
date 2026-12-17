@@ -18,6 +18,7 @@ import { Order } from '@/types/finance';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { generateOrderPdf } from './OrderPdf';
 import { getColorHex } from '@/utils/colorUtils';
+import { formatPaymentMethodDisplay, inferOrderInstallments } from '@/utils/orderInstallments';
 import { toast } from '@/hooks/use-toast';
 import {
   ShoppingBag,
@@ -48,6 +49,7 @@ interface OrderReceiptDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   companyName?: string;
+  transactions?: any[];
 }
 
 export const OrderReceiptDialog: React.FC<OrderReceiptDialogProps> = ({
@@ -55,11 +57,18 @@ export const OrderReceiptDialog: React.FC<OrderReceiptDialogProps> = ({
   open,
   onOpenChange,
   companyName = 'Empresa',
+  transactions,
 }) => {
   const [activeTab, setActiveTab] = useState<'items' | 'customer' | 'payment' | 'preview'>('items');
   const [whatsappModalOpen, setWhatsappModalOpen] = useState(false);
 
   if (!order) return null;
+
+  const inferredInstallments = inferOrderInstallments(order, transactions);
+  const paymentDisplay = formatPaymentMethodDisplay(order.paymentMethod, {
+    installments: inferredInstallments,
+    notes: order.notes,
+  });
 
   const totalQuantity = (order.items || []).reduce((sum, item) => sum + item.quantity, 0);
   const itemsDiscountSum = (order.items || []).reduce((sum, item) => sum + (item.discountAmount || 0), 0);
@@ -70,7 +79,7 @@ export const OrderReceiptDialog: React.FC<OrderReceiptDialogProps> = ({
   };
 
   const handleDownloadPdf = () => {
-    generateOrderPdf(order, companyName);
+    generateOrderPdf(order, companyName, inferredInstallments);
     toast({
       title: 'PDF Baixado com Sucesso',
       description: `O arquivo comercial do pedido #${order.orderNumber} foi gerado.`,
@@ -234,8 +243,8 @@ export const OrderReceiptDialog: React.FC<OrderReceiptDialogProps> = ({
               <span className="text-[11px] font-medium text-muted-foreground block">Pagamento</span>
               <div className="flex items-center gap-1.5 mt-0.5">
                 {getPaymentIcon(order.paymentMethod)}
-                <span className="text-xs sm:text-sm font-semibold capitalize truncate">
-                  {order.paymentMethod || 'Dinheiro'}
+                <span className="text-xs sm:text-sm font-semibold truncate">
+                  {paymentDisplay}
                 </span>
               </div>
             </div>
@@ -511,9 +520,9 @@ export const OrderReceiptDialog: React.FC<OrderReceiptDialogProps> = ({
                     <div className="space-y-3 text-xs sm:text-sm">
                       <div className="flex items-center justify-between p-2.5 rounded-lg bg-muted/40 border">
                         <span className="text-muted-foreground">Método:</span>
-                        <div className="flex items-center gap-1.5 font-bold uppercase">
+                        <div className="flex items-center gap-1.5 font-bold">
                           {getPaymentIcon(order.paymentMethod)}
-                          <span>{order.paymentMethod || 'Dinheiro'}</span>
+                          <span>{paymentDisplay}</span>
                         </div>
                       </div>
 

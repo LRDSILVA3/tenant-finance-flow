@@ -23,6 +23,7 @@ import { BarcodePrintDialog } from './BarcodePrintDialog';
 import { ProductImportDialog } from './ProductImportDialog';
 import { getColorHex } from '@/utils/colorUtils';
 import { checkAndRunDailyCatalogSync } from '@/utils/catalogSyncUtils';
+import { buildInstallmentSchedule } from '@/utils/orderInstallments';
 import { 
   Package, 
   Plus, 
@@ -207,6 +208,10 @@ export const Inventory: React.FC = () => {
   const [saleCustomerId, setSaleCustomerId] = useState<string>('');
   const [salePaymentMethod, setSalePaymentMethod] = useState<string>('cash');
   const [saleStatus, setSaleStatus] = useState<'paid' | 'pending'>('paid');
+  const [saleInstallments, setSaleInstallments] = useState<number>(1);
+  const [saleFirstDueDate, setSaleFirstDueDate] = useState<string>(() =>
+    new Date().toISOString().split('T')[0]
+  );
   const [saleCategoryId, setSaleCategoryId] = useState<string>('');
   const [saleCustomTotal, setSaleCustomTotal] = useState<number>(0);
   const [saleDescription, setSaleDescription] = useState<string>('');
@@ -1002,6 +1007,7 @@ export const Inventory: React.FC = () => {
     setSaleReference('');
     setSalePaymentMethod('cash');
     setSaleStatus('paid');
+    setSaleInstallments(1);
     // Busca inteligente da categoria "Venda de Produtos" / "Venda" ou primeira de receita
     const incomeCats = categories.filter(c => c.type === 'income');
     const vendaCat = incomeCats.find(c => c.name.toLowerCase().includes('venda')) || incomeCats[0];
@@ -1042,19 +1048,55 @@ export const Inventory: React.FC = () => {
       }
 
       if (chosenCatId) {
-        await addTransaction({
-          clientId: currentClient.id,
-          type: 'income',
-          categoryId: chosenCatId,
-          amount: finalAmount,
-          description: saleDescription.trim() || `Venda de Estoque (${cartItems.length} itens)`,
-          date: new Date(),
-          reference: saleReference.trim() || undefined,
-          notes: `Itens vendidos: ${itemsSummary}`,
-          paymentMethod: (salePaymentMethod as any) || 'cash',
-          status: saleStatus,
-          customerId: saleCustomerId && saleCustomerId !== 'none' ? saleCustomerId : undefined,
-        });
+        const supportsInstallments =
+          salePaymentMethod === 'card' ||
+          salePaymentMethod === 'credit_card' ||
+          salePaymentMethod === 'crediario';
+        const activeInstallments = supportsInstallments ? Math.max(1, saleInstallments) : 1;
+        const baseDesc = saleDescription.trim() || `Venda de Estoque (${cartItems.length} itens)`;
+
+        if (activeInstallments > 1) {
+          const firstDate = saleFirstDueDate
+            ? new Date(`${saleFirstDueDate}T00:00:00`)
+            : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+          const slices = buildInstallmentSchedule({
+            totalAmount: finalAmount,
+            installments: activeInstallments,
+            firstDate,
+            firstStatus: 'pending',
+          });
+          for (const slice of slices) {
+            await addTransaction({
+              clientId: currentClient.id,
+              type: 'income',
+              categoryId: chosenCatId,
+              amount: slice.amount,
+              description: `${baseDesc} (${slice.index}/${slice.totalInstallments})`,
+              date: slice.date,
+              reference: saleReference.trim()
+                ? `${saleReference.trim()} - ${slice.index}/${slice.totalInstallments}`
+                : `${slice.index}/${slice.totalInstallments}`,
+              notes: `Itens vendidos: ${itemsSummary}`,
+              paymentMethod: (salePaymentMethod as any) || 'cash',
+              status: slice.status,
+              customerId: saleCustomerId && saleCustomerId !== 'none' ? saleCustomerId : undefined,
+            });
+          }
+        } else {
+          await addTransaction({
+            clientId: currentClient.id,
+            type: 'income',
+            categoryId: chosenCatId,
+            amount: finalAmount,
+            description: baseDesc,
+            date: new Date(),
+            reference: saleReference.trim() || undefined,
+            notes: `Itens vendidos: ${itemsSummary}`,
+            paymentMethod: (salePaymentMethod as any) || 'cash',
+            status: saleStatus,
+            customerId: saleCustomerId && saleCustomerId !== 'none' ? saleCustomerId : undefined,
+          });
+        }
       }
 
       toast({
@@ -2141,6 +2183,7 @@ export const Inventory: React.FC = () => {
                       <SelectItem value="card">Cartão</SelectItem>
                       <SelectItem value="pix">Pix</SelectItem>
                       <SelectItem value="boleto">Boleto</SelectItem>
+                      <SelectItem value="crediario">Crediário Próprio</SelectItem>
                       {customPaymentMethods.map((m) => (
                         <SelectItem key={m.id} value={m.name}>
                           {m.name}
@@ -2151,6 +2194,58 @@ export const Inventory: React.FC = () => {
                 </div>
               )}
             </div>
+
+            {(salePaymentMethod === 'card' ||
+              salePaymentMethod === 'credit_card' ||
+              salePaymentMethod === 'crediario') && (
+              <div className="grid grid-cols-2 gap-3 p-3 rounded-lg bg-muted/40 border">
+                <div className="space-y-1">
+                  <Label className="text-xs">Parcelas</Label>
+                  <Select
+                    value={String(saleInstallments)}
+                    onValueChange={(v) => {
+                      const n = Number(v);
+                      setSaleInstallments(n);
+                      if (n > 1) setSaleStatus('pending');
+                    }}
+                  >
+                    <SelectTrigger className="h-9 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="1">1x (À vista)</SelectItem>
+                      {[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
+                        <SelectItem key={n} value={String(n)}>
+                          {n}x mensais
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {saleInstallments > 1 && (
+                  <div className="space-y-1">
+                    <Label className="text-xs">1º Vencimento / Recebimento</Label>
+                    <Input
+                      type="date"
+                      value={saleFirstDueDate}
+                      onChange={(e) => setSaleFirstDueDate(e.target.value)}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+                )}
+
+                {saleInstallments > 1 && (
+                  <p className="col-span-2 text-xs text-muted-foreground">
+                    Lançamentos futuros:{' '}
+                    <strong className="text-foreground">
+                      {saleInstallments}x de{' '}
+                      {formatCurrency((saleCustomTotal > 0 ? saleCustomTotal : cartSubtotal) / saleInstallments)}/mês
+                    </strong>
+                  </p>
+                )}
+              </div>
+            )}
 
             <div className="space-y-1">
               <Label htmlFor="sale-total">Valor Total da Venda (Editável)</Label>

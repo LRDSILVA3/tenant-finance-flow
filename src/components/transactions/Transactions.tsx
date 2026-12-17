@@ -28,6 +28,7 @@ import { PaymentSettlementDialog } from '@/components/transactions/PaymentSettle
 import { useFeatureAccess } from '@/hooks/useFeatureAccess';
 import { UpgradeBadge } from '@/components/ui/upgrade-badge';
 import { Badge } from '@/components/ui/badge';
+import { formatPaymentMethodDisplay } from '@/utils/orderInstallments';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   Dialog,
@@ -1151,7 +1152,12 @@ export const Transactions: React.FC = () => {
                               {transaction.paymentMethod ? (
                                 <div className="flex items-center gap-1.5 text-muted-foreground">
                                   {getPaymentMethodIcon(transaction.paymentMethod)}
-                                  <span className="text-xs">{getPaymentMethodLabel(transaction.paymentMethod, t)}</span>
+                                  <span className="text-xs">
+                                    {formatPaymentMethodDisplay(transaction.paymentMethod, {
+                                      description: transaction.description,
+                                      reference: transaction.reference,
+                                    })}
+                                  </span>
                                 </div>
                               ) : (
                                 <span className="text-muted-foreground text-xs">-</span>
@@ -1367,7 +1373,12 @@ export const Transactions: React.FC = () => {
                           <span className="text-[10px] text-muted-foreground block uppercase tracking-wider">Forma de Pagamento</span>
                           <div className="flex items-center gap-1 mt-0.5 text-foreground">
                             {getPaymentMethodIcon(transaction.paymentMethod)}
-                            <span>{getPaymentMethodLabel(transaction.paymentMethod, t)}</span>
+                            <span>
+                              {formatPaymentMethodDisplay(transaction.paymentMethod, {
+                                description: transaction.description,
+                                reference: transaction.reference,
+                              })}
+                            </span>
                           </div>
                         </div>
                       )}

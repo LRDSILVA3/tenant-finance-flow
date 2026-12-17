@@ -2,6 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { useFinance } from '@/contexts/FinanceContext';
 import { Transaction, CustomPaymentMethod } from '@/types/finance';
+import { formatPaymentMethodDisplay } from '@/utils/orderInstallments';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -984,7 +985,10 @@ export const Receivables: React.FC = () => {
                                       <span>•</span>
                                       <span className="flex items-center gap-1">
                                         {getPaymentMethodIcon(tx.paymentMethod)}
-                                        {getPaymentMethodLabel(tx.paymentMethod, t)}
+                                        {formatPaymentMethodDisplay(tx.paymentMethod, {
+                                          description: tx.description,
+                                          reference: tx.reference,
+                                        })}
                                       </span>
                                     </>
                                   )}
@@ -1129,7 +1133,10 @@ export const Receivables: React.FC = () => {
                               {tx.paymentMethod ? (
                                 <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
                                   {getPaymentMethodIcon(tx.paymentMethod)}
-                                  {getPaymentMethodLabel(tx.paymentMethod, t)}
+                                  {formatPaymentMethodDisplay(tx.paymentMethod, {
+                                    description: tx.description,
+                                    reference: tx.reference,
+                                  })}
                                 </span>
                               ) : (
                                 <span className="text-xs text-muted-foreground">—</span>
@@ -1202,7 +1209,10 @@ export const Receivables: React.FC = () => {
                               <span>•</span>
                               <span className="flex items-center gap-1 text-[11px]">
                                 {getPaymentMethodIcon(tx.paymentMethod)}
-                                {getPaymentMethodLabel(tx.paymentMethod, t)}
+                                {formatPaymentMethodDisplay(tx.paymentMethod, {
+                                  description: tx.description,
+                                  reference: tx.reference,
+                                })}
                               </span>
                             </>
                           )}

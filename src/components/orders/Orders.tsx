@@ -14,6 +14,16 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -32,6 +42,14 @@ import {
 import { DeviceCameraScanner } from '@/components/common/DeviceCameraScanner';
 import { OrderReceiptDialog } from './OrderReceiptDialog';
 import { generateOrderPdf } from './OrderPdf';
+import {
+  buildInstallmentSchedule,
+  cancelOrderLinkedTransactions,
+  countOrderLinkedTransactions,
+  formatPaymentMethodDisplay,
+  inferOrderInstallments,
+  LinkedTransactionCounts,
+} from '@/utils/orderInstallments';
 import { getColorHex } from '@/utils/colorUtils';
 
 // Web Audio API Beep helper
@@ -85,7 +103,7 @@ interface CartItem {
 }
 
 export const Orders: React.FC<{ onNavigateToStorePos?: () => void }> = ({ onNavigateToStorePos }) => {
-  const { currentClient, collaborators, categories, customPaymentMethods = [], userSettings } = useFinance();
+  const { currentClient, collaborators, categories, customPaymentMethods = [], userSettings, transactions = [] } = useFinance();
   const { addTransaction, loadTransactions } = useTransactions();
 
   const [activeTab, setActiveTab] = useState<'pos' | 'history'>('pos');
@@ -107,6 +125,7 @@ export const Orders: React.FC<{ onNavigateToStorePos?: () => void }> = ({ onNavi
   const [discountType, setDiscountType] = useState<'fixed' | 'percent'>('fixed');
   const [paymentMethod, setPaymentMethod] = useState<string>('cash');
   const [paymentStatus, setPaymentStatus] = useState<TransactionStatus>('paid');
+  const [installments, setInstallments] = useState<number>(1);
   const [dueDate, setDueDate] = useState<Date>(new Date());
   const [orderNotes, setOrderNotes] = useState<string>('');
 
@@ -118,6 +137,10 @@ export const Orders: React.FC<{ onNavigateToStorePos?: () => void }> = ({ onNavi
   const [quickCustomerPhone, setQuickCustomerPhone] = useState('');
   const [quickCustomerDoc, setQuickCustomerDoc] = useState('');
   const [savingCustomer, setSavingCustomer] = useState(false);
+  const [orderToCancel, setOrderToCancel] = useState<Order | null>(null);
+  const [cancellingOrder, setCancellingOrder] = useState(false);
+  const [cancelTxCounts, setCancelTxCounts] = useState<LinkedTransactionCounts | null>(null);
+  const [removePaidOnCancel, setRemovePaidOnCancel] = useState(false);
 
   // Leitor de Código de Barras / Scanner Realtime
   const [isScanModalOpen, setIsScanModalOpen] = useState(false);
@@ -627,8 +650,14 @@ export const Orders: React.FC<{ onNavigateToStorePos?: () => void }> = ({ onNavi
       const orderCount = orders.length + 1;
       const orderNumber = `PED-${String(orderCount).padStart(4, '0')}`;
 
-      // 2. Cria a transação financeira caso o status seja concluído ou pendente
+      // 2. Cria a(s) transação(ões) financeira(s) caso o status seja concluído ou pendente
       let createdTransactionId: string | undefined = undefined;
+      const createdTxIds: string[] = [];
+      const supportsInstallments =
+        paymentMethod === 'card' || paymentMethod === 'credit_card' || paymentMethod === 'crediario';
+      const activeInstallments = supportsInstallments ? Math.max(1, installments) : 1;
+      const effectiveOrderPaymentStatus: TransactionStatus =
+        activeInstallments > 1 ? 'pending' : paymentStatus;
 
       if (status === 'completed' || status === 'pending') {
         const incomeCats = categories.filter((c) => c.type === 'income');
@@ -637,21 +666,52 @@ export const Orders: React.FC<{ onNavigateToStorePos?: () => void }> = ({ onNavi
 
         if (categoryId) {
           const itemsSummary = cartItems.map((i) => `${i.quantity}x ${i.product.name}`).join(', ');
-          const createdTx = await addTransaction({
-            clientId: currentClient.id,
-            type: 'income',
-            categoryId,
-            amount: cartTotal,
-            description: `Pedido de Venda #${orderNumber} (${cartItems.length} itens)`,
-            date: paymentStatus === 'pending' ? dueDate : new Date(),
-            reference: orderNumber,
-            notes: `Itens: ${itemsSummary}${orderNotes ? ` | Obs: ${orderNotes}` : ''}`,
-            paymentMethod: (paymentMethod as any) || 'cash',
-            status: paymentStatus,
-            customerId: selectedCustomerId !== 'none' ? selectedCustomerId : undefined,
-          });
-          if (createdTx && (createdTx as any).id) {
-            createdTransactionId = (createdTx as any).id;
+          if (activeInstallments > 1) {
+            const firstDue = dueDate;
+            const slices = buildInstallmentSchedule({
+              totalAmount: cartTotal,
+              installments: activeInstallments,
+              firstDate: firstDue,
+              firstStatus: 'pending',
+            });
+
+            for (const slice of slices) {
+              const createdTx = await addTransaction({
+                clientId: currentClient.id,
+                type: 'income',
+                categoryId,
+                amount: slice.amount,
+                description: `Pedido de Venda #${orderNumber} (${slice.index}/${slice.totalInstallments})`,
+                date: slice.date,
+                reference: `${orderNumber} - ${slice.index}/${slice.totalInstallments}`,
+                notes: `Itens: ${itemsSummary}${orderNotes ? ` | Obs: ${orderNotes}` : ''}`,
+                paymentMethod: (paymentMethod as any) || 'cash',
+                status: slice.status,
+                customerId: selectedCustomerId !== 'none' ? selectedCustomerId : undefined,
+              });
+              if (createdTx && (createdTx as any).id) {
+                createdTxIds.push((createdTx as any).id);
+                if (slice.index === 1) createdTransactionId = (createdTx as any).id;
+              }
+            }
+          } else {
+            const createdTx = await addTransaction({
+              clientId: currentClient.id,
+              type: 'income',
+              categoryId,
+              amount: cartTotal,
+              description: `Pedido de Venda #${orderNumber} (${cartItems.length} itens)`,
+              date: paymentStatus === 'pending' ? dueDate : new Date(),
+              reference: orderNumber,
+              notes: `Itens: ${itemsSummary}${orderNotes ? ` | Obs: ${orderNotes}` : ''}`,
+              paymentMethod: (paymentMethod as any) || 'cash',
+              status: paymentStatus,
+              customerId: selectedCustomerId !== 'none' ? selectedCustomerId : undefined,
+            });
+            if (createdTx && (createdTx as any).id) {
+              createdTransactionId = (createdTx as any).id;
+              createdTxIds.push((createdTx as any).id);
+            }
           }
         }
       }
@@ -669,15 +729,28 @@ export const Orders: React.FC<{ onNavigateToStorePos?: () => void }> = ({ onNavi
           discount_amount: calculatedGlobalDiscount,
           total_amount: cartTotal,
           payment_method: paymentMethod,
-          payment_status: paymentStatus,
-          due_date: paymentStatus === 'pending' ? dueDate.toISOString().split('T')[0] : null,
-          notes: orderNotes.trim() || null,
+          payment_status: effectiveOrderPaymentStatus,
+          due_date:
+            effectiveOrderPaymentStatus === 'pending' ? dueDate.toISOString().split('T')[0] : null,
+          notes:
+            activeInstallments > 1
+              ? [orderNotes.trim(), `[Parcelado em ${activeInstallments}x]`].filter(Boolean).join(' | ')
+              : orderNotes.trim() || null,
           transaction_id: createdTransactionId || null,
         })
         .select()
         .single();
 
       if (orderError) throw orderError;
+
+      // Vincula order_id em todas as parcelas/transações criadas
+      if (createdTxIds.length > 0 && orderData?.id) {
+        try {
+          await supabase.from('transactions').update({ order_id: orderData.id }).in('id', createdTxIds);
+        } catch (linkErr) {
+          console.warn('Aviso ao vincular order_id nas transações:', linkErr);
+        }
+      }
 
       // 4. Insere os itens do pedido e efetua baixa no estoque caso completed
       const orderItemsToInsert = cartItems.map((item) => ({
@@ -716,6 +789,7 @@ export const Orders: React.FC<{ onNavigateToStorePos?: () => void }> = ({ onNavi
         title: 'Pedido finalizado com sucesso! 🎉',
         description: `Pedido #${orderNumber} registrado no valor de ${formatCurrency(cartTotal)}.`,
       });
+      setInstallments(1);
 
       // Recarrega os dados
       await loadProducts();
@@ -854,10 +928,21 @@ export const Orders: React.FC<{ onNavigateToStorePos?: () => void }> = ({ onNavi
     }
   };
 
-  // ─── Cancelamento de Pedido ──────────────────────────────────────────────
-  const handleCancelOrder = async (order: Order) => {
-    if (!confirm(`Deseja realmente cancelar o Pedido #${order.orderNumber}?`)) return;
+  // ─── Cancelamento de Pedido (via Modal de Confirmação) ───────────────────
+  const handleCancelOrder = (order: Order) => {
+    setOrderToCancel(order);
+    setRemovePaidOnCancel(false);
+    setCancelTxCounts(null);
+    countOrderLinkedTransactions(order.id, order.transactionId)
+      .then((counts) => setCancelTxCounts(counts))
+      .catch(() => setCancelTxCounts(null));
+  };
+
+  const confirmCancelOrder = async () => {
+    if (!orderToCancel || !currentClient) return;
+    const order = orderToCancel;
     try {
+      setCancellingOrder(true);
       // Se estava completed, estorna o estoque
       if (order.status === 'completed') {
         for (const item of order.items || []) {
@@ -880,24 +965,66 @@ export const Orders: React.FC<{ onNavigateToStorePos?: () => void }> = ({ onNavi
         }
       }
 
+      // Remove parcelas/lançamentos pendentes (e pagas somente se o usuário marcou)
+      const { deletedCount, keptPaidCount } = await cancelOrderLinkedTransactions({
+        orderId: order.id,
+        legacyTransactionId: order.transactionId,
+        removePaid: removePaidOnCancel,
+      });
+
+      const orderUpdatePayload: Record<string, unknown> = { status: 'cancelled' };
+      if (keptPaidCount === 0) {
+        orderUpdatePayload.transaction_id = null;
+      }
+
       const { error } = await supabase
         .from('orders')
-        .update({ status: 'cancelled' })
+        .update(orderUpdatePayload)
         .eq('id', order.id);
 
       if (error) throw error;
 
       toast({
         title: 'Pedido Cancelado',
-        description: `O Pedido #${order.orderNumber} foi cancelado.`,
+        description:
+          deletedCount > 0
+            ? `Pedido #${order.orderNumber} cancelado e ${deletedCount} lançamento(s) financeiro(s) removido(s).`
+            : `O Pedido #${order.orderNumber} foi cancelado.`,
       });
 
+      setOrderToCancel(null);
+      setCancelTxCounts(null);
       await loadProducts();
       await loadOrders();
       await loadTransactions();
     } catch (err) {
       console.error('Erro ao cancelar pedido:', err);
       toast({ title: 'Erro ao cancelar pedido', variant: 'destructive' });
+    } finally {
+      setCancellingOrder(false);
+    }
+  };
+
+  // ─── Retomar Pedido Cancelado ─────────────────────────────────────────────
+  const handleResumeOrder = async (order: Order) => {
+    if (!currentClient) return;
+    try {
+      const { error } = await supabase
+        .from('orders')
+        .update({ status: 'draft' })
+        .eq('id', order.id);
+
+      if (error) throw error;
+
+      toast({
+        title: 'Pedido Retomado! 🔄',
+        description: `O Pedido #${order.orderNumber} voltou para Orçamento. Você pode aprová-lo ou editá-lo no carrinho.`,
+      });
+
+      await loadOrders();
+    } catch (err) {
+      console.error('Erro ao retomar pedido:', err);
+      toast({ title: 'Erro ao retomar pedido', variant: 'destructive' });
     }
   };
 
@@ -1459,9 +1586,53 @@ export const Orders: React.FC<{ onNavigateToStorePos?: () => void }> = ({ onNavi
                       </div>
                     </div>
 
-                    {paymentStatus === 'pending' && (
+                    {(paymentMethod === 'card' ||
+                      paymentMethod === 'credit_card' ||
+                      paymentMethod === 'crediario') && (
+                      <div className="space-y-1.5 p-2 rounded-md bg-muted/40 border">
+                        <div className="grid grid-cols-2 gap-2 items-end">
+                          <div>
+                            <Label className="text-xs font-semibold mb-1 block">Parcelas</Label>
+                            <Select
+                              value={String(installments)}
+                              onValueChange={(v) => {
+                                const num = Number(v);
+                                setInstallments(num);
+                                if (num > 1 && paymentStatus === 'paid') {
+                                  setPaymentStatus('pending');
+                                }
+                              }}
+                            >
+                              <SelectTrigger className="h-8 text-xs">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="1">1x (À vista)</SelectItem>
+                                {[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
+                                  <SelectItem key={n} value={String(n)}>
+                                    {n}x mensais
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          {installments > 1 && (
+                            <div className="text-[11px] text-muted-foreground pb-1.5">
+                              <strong className="text-foreground">
+                                {installments}x de {formatCurrency(cartTotal / installments)}
+                              </strong>{' '}
+                              /mês
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {(paymentStatus === 'pending' || installments > 1) && (
                       <div>
-                        <Label className="text-xs font-semibold mb-1 block">Data de Vencimento</Label>
+                        <Label className="text-xs font-semibold mb-1 block">
+                          {installments > 1 ? 'Data da 1ª Parcela' : 'Data de Vencimento'}
+                        </Label>
                         <Input
                           type="date"
                           value={dueDate.toISOString().split('T')[0]}
@@ -1703,7 +1874,12 @@ export const Orders: React.FC<{ onNavigateToStorePos?: () => void }> = ({ onNavi
                             {order.items?.length || 0} itens
                           </TableCell>
                           <TableCell className="text-xs">
-                            <span className="capitalize">{order.paymentMethod || 'Dinheiro'}</span>
+                            <span>
+                              {formatPaymentMethodDisplay(order.paymentMethod, {
+                                installments: inferOrderInstallments(order, transactions),
+                                notes: order.notes,
+                              })}
+                            </span>
                             <span className="text-[10px] text-muted-foreground block">
                               {order.paymentStatus === 'paid' ? 'Pago' : 'Pendente'}
                             </span>
@@ -1804,9 +1980,22 @@ export const Orders: React.FC<{ onNavigateToStorePos?: () => void }> = ({ onNavi
                                   )}
 
                                   {order.status === 'cancelled' && (
-                                    <DropdownMenuItem disabled className="text-muted-foreground text-[11px]">
-                                      Pedido Cancelado
-                                    </DropdownMenuItem>
+                                    <>
+                                      <DropdownMenuItem
+                                        onClick={() => handleResumeOrder(order)}
+                                        className="gap-2 text-emerald-600 font-semibold cursor-pointer"
+                                      >
+                                        <RotateCcw className="h-4 w-4" />
+                                        Retomar Pedido
+                                      </DropdownMenuItem>
+                                      <DropdownMenuItem
+                                        onClick={() => handleLoadDraftToCart(order)}
+                                        className="gap-2 cursor-pointer"
+                                      >
+                                        <Edit3 className="h-4 w-4 text-primary" />
+                                        Editar no Carrinho
+                                      </DropdownMenuItem>
+                                    </>
                                   )}
                                 </DropdownMenuContent>
                               </DropdownMenu>
@@ -2038,6 +2227,7 @@ export const Orders: React.FC<{ onNavigateToStorePos?: () => void }> = ({ onNavi
         open={isReceiptOpen}
         onOpenChange={setIsReceiptOpen}
         companyName={currentClient?.name || 'Empresa'}
+        transactions={transactions}
       />
 
       {/* Modal de Cadastro Rápido de Cliente */}
@@ -2097,6 +2287,69 @@ export const Orders: React.FC<{ onNavigateToStorePos?: () => void }> = ({ onNavi
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Modal de Confirmação de Cancelamento de Pedido */}
+      <AlertDialog
+        open={!!orderToCancel}
+        onOpenChange={(open) => {
+          if (!open && !cancellingOrder) setOrderToCancel(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="h-5 w-5" />
+              Cancelar Pedido #{orderToCancel?.orderNumber}?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="space-y-2 text-sm">
+              <span className="block">
+                Tem certeza que deseja cancelar o pedido{' '}
+                <strong>#{orderToCancel?.orderNumber}</strong>
+                {orderToCancel?.customer?.name ? ` de ${orderToCancel.customer.name}` : ''}{' '}
+                no valor de{' '}
+                <strong>{orderToCancel ? formatCurrency(orderToCancel.totalAmount) : ''}</strong>?
+              </span>
+              {orderToCancel?.status === 'completed' && (
+                <span className="block text-amber-600 dark:text-amber-400 font-medium">
+                  Os produtos deste pedido serão devolvidos automaticamente ao estoque.
+                </span>
+              )}
+              {cancelTxCounts && cancelTxCounts.pendingCount > 0 && (
+                <span className="block text-muted-foreground">
+                  • <strong>{cancelTxCounts.pendingCount}</strong> parcela(s) pendente(s) / a receber serão removidas automaticamente.
+                </span>
+              )}
+              {cancelTxCounts && cancelTxCounts.paidCount > 0 && (
+                <label className="flex items-start gap-2 pt-1 cursor-pointer text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={removePaidOnCancel}
+                    onChange={(e) => setRemovePaidOnCancel(e.target.checked)}
+                    className="mt-0.5 rounded border-border"
+                  />
+                  <span className="text-xs leading-snug">
+                    Remover também <strong>{cancelTxCounts.paidCount}</strong> lançamento(s) já recebido(s) do caixa
+                    (desmarque para manter o que já entrou no caixa).
+                  </span>
+                </label>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={cancellingOrder}>Voltar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                confirmCancelOrder();
+              }}
+              disabled={cancellingOrder}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {cancellingOrder ? 'Cancelando...' : 'Confirmar Cancelamento'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };
