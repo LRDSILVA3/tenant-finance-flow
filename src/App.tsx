@@ -3,7 +3,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { FinanceProvider } from "@/contexts/FinanceContext";
 import { SubscriptionProvider } from "@/contexts/SubscriptionContext";
 import { TransactionProvider } from "@/contexts/TransactionContext";
@@ -25,6 +25,18 @@ import { ThemeProvider } from "next-themes";
 
 // Create a client
 const queryClient = new QueryClient();
+
+const PublicAwareSupportWidget = () => {
+  const { pathname } = useLocation();
+  if (
+    pathname.startsWith('/loja') ||
+    pathname.startsWith('/pedido') ||
+    pathname.startsWith('/scan')
+  ) {
+    return null;
+  }
+  return <SupportWidget />;
+};
 
 const App = () => {
   const customDomain =
@@ -74,7 +86,7 @@ const App = () => {
                         />
                         <Route path="*" element={<NotFound />} />
                       </Routes>
-                      <SupportWidget />
+                      <PublicAwareSupportWidget />
                     </>
                   )}
                 </BrowserRouter>
