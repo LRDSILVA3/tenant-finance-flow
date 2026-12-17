@@ -81,10 +81,22 @@ export const SubscriptionTab: React.FC = () => {
   };
 
   const isCanceled = currentSubscription?.status === 'canceled';
+  const isExpired = Boolean(currentSubscription && getEndDate() <= new Date());
+  const isPastDueOrPending =
+    currentSubscription?.status === 'past_due' ||
+    (currentSubscription?.status === 'pending' &&
+      (!currentSubscription.trialEnd || new Date(currentSubscription.trialEnd) <= new Date()));
+  const needsRenewalAction = isCanceled || isExpired || isPastDueOrPending;
 
   const getBadgeDetails = () => {
     if (!currentSubscription) return { label: 'Inativo', variant: 'destructive' as const };
     if (isCanceled) return { label: 'Cancelado', variant: 'destructive' as const };
+    if (currentSubscription.status === 'past_due') {
+      return { label: 'Pagamento em Atraso', variant: 'destructive' as const };
+    }
+    if (isExpired) {
+      return { label: 'Expirado', variant: 'destructive' as const };
+    }
     if (currentSubscription.status === 'trialing' || currentSubscription.status === 'future') {
       return { label: t.trialPeriod, variant: 'secondary' as const };
     }
@@ -258,14 +270,14 @@ export const SubscriptionTab: React.FC = () => {
               <CardFooter>
                 <Button 
                   className="w-full" 
-                  variant={isCurrent && !isCanceled ? "outline" : "default"}
-                  disabled={(isCurrent && !isCanceled) || loadingSubscription}
+                  variant={isCurrent && !needsRenewalAction ? "outline" : "default"}
+                  disabled={(isCurrent && !needsRenewalAction) || loadingSubscription}
                   onClick={() => handlePlanChange(plan.id)}
                 >
                   {loadingSubscription ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : isCurrent ? (
-                    isCanceled ? "Reativar Plano" : "Plano Atual"
+                    isCanceled ? "Reativar Plano" : needsRenewalAction ? "Renovar / Pagar Agora" : "Plano Atual"
                   ) : (
                     t.upgradePlan
                   )}
