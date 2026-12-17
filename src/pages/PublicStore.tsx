@@ -106,7 +106,13 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
   const [neighborhood, setNeighborhood] = useState('');
   const [city, setCity] = useState('');
   const [stateUf, setStateUf] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'pix' | 'pay_on_delivery' | 'whatsapp'>('pix');
+  const [paymentMethod, setPaymentMethod] = useState<'pix' | 'pay_on_delivery' | 'whatsapp' | 'card_online'>('pix');
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardHolder, setCardHolder] = useState('');
+  const [cardExpiry, setCardExpiry] = useState('');
+  const [cardCvv, setCardCvv] = useState('');
+  const [cardDoc, setCardDoc] = useState('');
+  const [cardInstallments, setCardInstallments] = useState(1);
   const [notes, setNotes] = useState('');
   const [shippingQuote, setShippingQuote] = useState<ShippingQuoteResult | null>(null);
   const [quotingShipping, setQuotingShipping] = useState(false);
@@ -147,7 +153,9 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
             res.store.accept_cash_on_delivery,
         );
         if (!res.store.accept_pix) {
-          if (canPayOnDelivery) {
+          if (res.store.accept_card_online && res.store.pagarme_public_key) {
+            setPaymentMethod('card_online');
+          } else if (canPayOnDelivery) {
             setPaymentMethod('pay_on_delivery');
           } else if (res.store.accept_whatsapp_checkout) {
             setPaymentMethod('whatsapp');
@@ -420,9 +428,50 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
 
     try {
       setSubmitting(true);
+      let cardToken: string | undefined;
+
+      if (paymentMethod === 'card_online') {
+        const pubKey = data?.store?.pagarme_public_key;
+        if (!pubKey) {
+          toast({ title: 'Pagamento com cartão indisponível', variant: 'destructive' });
+          setSubmitting(false);
+          return;
+        }
+        const cleanCard = cardNumber.replace(/\D/g, '');
+        const [expMonthStr, expYearStr] = cardExpiry.split('/');
+        const expMonth = parseInt(expMonthStr || '', 10);
+        const expYearRaw = parseInt(expYearStr || '', 10);
+        const expYear = expYearRaw < 100 ? 2000 + expYearRaw : expYearRaw;
+        if (cleanCard.length < 13 || !cardHolder.trim() || !expMonth || !expYear || cardCvv.trim().length < 3) {
+          toast({ title: 'Preencha todos os dados do cartão corretamente', variant: 'destructive' });
+          setSubmitting(false);
+          return;
+        }
+        const tokRes = await fetch(`https://api.pagar.me/core/v5/tokens?appId=${encodeURIComponent(pubKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            type: 'card',
+            card: {
+              number: cleanCard,
+              holder_name: cardHolder.trim(),
+              exp_month: expMonth,
+              exp_year: expYear,
+              cvv: cardCvv.trim(),
+            },
+          }),
+        });
+        const tokData = await tokRes.json().catch(() => ({}));
+        if (!tokRes.ok || !tokData?.id) {
+          throw new Error(tokData?.message || 'Dados do cartão inválidos.');
+        }
+        cardToken = tokData.id;
+      }
+
       const res = await publicStoreApi.checkout(slug, {
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
+        customerDocument: cardDoc.replace(/\D/g, '') || null,
         deliveryType,
         shippingServiceId: deliveryType === 'shipping' ? selectedShippingServiceId : null,
         shippingAddress:
@@ -430,6 +479,8 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
             ? { zipCode, street, number, complement, neighborhood, city, state: stateUf }
             : null,
         paymentMethod,
+        cardToken: cardToken || null,
+        installments: paymentMethod === 'card_online' ? cardInstallments : 1,
         couponCode: appliedCoupon?.code || null,
         notes: notes.trim() || null,
         items: cart.map(item => ({
@@ -1364,7 +1415,7 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
                 {/* Payment Method */}
                 <div className="space-y-2">
                   <Label>Forma de Pagamento</Label>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {store.accept_pix && (
                       <button
                         type="button"
@@ -1374,6 +1425,17 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
                         }`}
                       >
                         PIX
+                      </button>
+                    )}
+                    {store.accept_card_online && Boolean(store.pagarme_public_key) && (
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMethod('card_online')}
+                        className={`p-2.5 rounded-lg border text-xs font-medium ${
+                          paymentMethod === 'card_online' ? 'border-primary bg-primary/5 text-primary' : ''
+                        }`}
+                      >
+                        Cartão Online
                       </button>
                     )}
                     {(store.accept_pay_on_delivery ??
@@ -1405,6 +1467,89 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
                       </button>
                     )}
                   </div>
+
+                  {paymentMethod === 'card_online' && (
+                    <div className="p-3 rounded-lg bg-muted/40 border space-y-2.5 mt-2">
+                      <div className="space-y-1">
+                        <Label className="text-xs">Número do Cartão *</Label>
+                        <Input
+                          value={cardNumber}
+                          onChange={e =>
+                            setCardNumber(
+                              e.target.value
+                                .replace(/\D/g, '')
+                                .replace(/(\d{4})(?=\d)/g, '$1 ')
+                                .slice(0, 19),
+                            )
+                          }
+                          placeholder="0000 0000 0000 0000"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Nome Impresso no Cartão *</Label>
+                        <Input
+                          value={cardHolder}
+                          onChange={e => setCardHolder(e.target.value.toUpperCase())}
+                          placeholder="NOME COMO NO CARTÃO"
+                        />
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        <div className="space-y-1">
+                          <Label className="text-xs">Validade *</Label>
+                          <Input
+                            value={cardExpiry}
+                            onChange={e =>
+                              setCardExpiry(
+                                e.target.value
+                                  .replace(/\D/g, '')
+                                  .replace(/^(\d{2})(\d)/, '$1/$2')
+                                  .slice(0, 5),
+                              )
+                            }
+                            placeholder="MM/AA"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-xs">CVV *</Label>
+                          <Input
+                            value={cardCvv}
+                            onChange={e => setCardCvv(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                            placeholder="123"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-xs">CPF/CNPJ</Label>
+                          <Input
+                            value={cardDoc}
+                            onChange={e => setCardDoc(e.target.value.replace(/\D/g, '').slice(0, 14))}
+                            placeholder="Opcional"
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Parcelamento</Label>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {Array.from(
+                            { length: Math.max(1, Math.min(12, store.pagarme_max_installments || 6)) },
+                            (_, i) => i + 1,
+                          ).map(n => (
+                            <button
+                              key={n}
+                              type="button"
+                              onClick={() => setCardInstallments(n)}
+                              className={`py-1.5 px-2 rounded border text-[11px] font-medium ${
+                                cardInstallments === n
+                                  ? 'border-primary bg-primary/10 text-primary'
+                                  : 'bg-background'
+                              }`}
+                            >
+                              {n}x {formatCurrency(grandTotal / n)}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">

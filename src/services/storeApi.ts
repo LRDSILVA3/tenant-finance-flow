@@ -88,6 +88,10 @@ export interface StoreSettings {
   accept_pix: boolean;
   accept_pay_on_delivery?: boolean;
   accept_card_online?: boolean;
+  pagarme_public_key?: string | null;
+  pagarme_secret_key?: string | null;
+  pagarme_max_installments?: number;
+  has_pagarme_online?: boolean;
   accept_card_on_delivery: boolean;
   accept_cash_on_delivery: boolean;
   accept_whatsapp_checkout: boolean;
@@ -434,7 +438,10 @@ export const publicStoreApi = {
       deliveryType: 'pickup' | 'local_delivery' | 'shipping';
       shippingServiceId?: string | null;
       shippingAddress?: StoreOnlineOrder['shipping_address'];
-      paymentMethod: 'pix' | 'pay_on_delivery' | 'whatsapp' | 'card';
+      paymentMethod: 'pix' | 'pay_on_delivery' | 'whatsapp' | 'card' | 'card_online';
+      cardToken?: string | null;
+      installments?: number;
+      customerDocument?: string | null;
       couponCode?: string | null;
       notes?: string | null;
       items: Array<{

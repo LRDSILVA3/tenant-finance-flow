@@ -108,7 +108,7 @@ export const FALLBACK_PLANS = [
   {
     name: 'Loja Online & Delivery',
     description:
-      'Tudo do Gestão & PDV + Vitrine Online estilo iFood, Domínio Próprio, Mapa de Raio, Frete Correios/Melhor Envio, PIX automático e NFS-e.',
+      'Tudo do Gestão & PDV + Vitrine Online Profissional, Domínio Próprio, Mapa de Raio, Frete Correios/Melhor Envio, PIX automático e NFS-e.',
     price: 179.9,
     features: {
       payment_methods: true,

@@ -108,6 +108,10 @@ export const StoreSettingsPanel: React.FC<StoreSettingsPanelProps> = ({
     default_package_width_cm: 15,
     default_package_length_cm: 20,
     accept_pix: true,
+    accept_card_online: false,
+    pagarme_public_key: '',
+    pagarme_secret_key: '',
+    pagarme_max_installments: 6,
     accept_card_on_delivery: true,
     accept_cash_on_delivery: true,
     accept_whatsapp_checkout: true,
@@ -147,6 +151,10 @@ export const StoreSettingsPanel: React.FC<StoreSettingsPanelProps> = ({
         delivery_radius_tiers: Array.isArray(settings.delivery_radius_tiers)
           ? settings.delivery_radius_tiers
           : [],
+        accept_card_online: Boolean(settings.accept_card_online),
+        pagarme_public_key: settings.pagarme_public_key || '',
+        pagarme_secret_key: '',
+        pagarme_max_installments: Number(settings.pagarme_max_installments ?? 6),
       }));
     }
   }, [settings]);
@@ -758,6 +766,13 @@ export const StoreSettingsPanel: React.FC<StoreSettingsPanelProps> = ({
                 />
               </div>
               <div className="flex items-center justify-between rounded-md border p-2.5">
+                <Label className="text-xs">Cartão Online (Pagar.me)</Label>
+                <Switch
+                  checked={Boolean(form.accept_card_online)}
+                  onCheckedChange={v => setForm(p => ({ ...p, accept_card_online: v }))}
+                />
+              </div>
+              <div className="flex items-center justify-between rounded-md border p-2.5">
                 <Label className="text-xs">Pagar na Entrega</Label>
                 <Switch
                   checked={form.accept_card_on_delivery}
@@ -779,6 +794,57 @@ export const StoreSettingsPanel: React.FC<StoreSettingsPanelProps> = ({
                 />
               </div>
             </div>
+
+            {form.accept_card_online && (
+              <div className="space-y-3 p-3 rounded-lg bg-muted/40 border">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-semibold">
+                    Credenciais Pagar.me (Cartão Online na Vitrine & App)
+                  </Label>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Chave Pública (pk_...)</Label>
+                    <Input
+                      value={form.pagarme_public_key || ''}
+                      onChange={e => setForm(p => ({ ...p, pagarme_public_key: e.target.value }))}
+                      placeholder="pk_..."
+                      className="font-mono text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Chave Secreta (sk_...)</Label>
+                    <Input
+                      type="password"
+                      value={form.pagarme_secret_key || ''}
+                      onChange={e => setForm(p => ({ ...p, pagarme_secret_key: e.target.value }))}
+                      placeholder={settings?.pagarme_secret_key ? '•••••••• (manter atual)' : 'sk_...'}
+                      className="font-mono text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Máximo de Parcelas</Label>
+                    <Select
+                      value={String(form.pagarme_max_installments || 6)}
+                      onValueChange={val =>
+                        setForm(p => ({ ...p, pagarme_max_installments: Number(val) || 6 }))
+                      }
+                    >
+                      <SelectTrigger className="h-9 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {[1, 2, 3, 4, 5, 6, 10, 12].map(n => (
+                          <SelectItem key={n} value={String(n)}>
+                            {n === 1 ? '1x (À vista)' : `Até ${n}x`}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {form.shipping_enabled && (
               <div className="space-y-3 p-3 rounded-lg bg-muted/40 border">
