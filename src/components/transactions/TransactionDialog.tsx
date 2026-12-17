@@ -2,7 +2,8 @@ import React, { useState, useMemo, useEffect, useContext } from 'react';
 import { useFinance } from '@/contexts/FinanceContext';
 import { TransactionContext } from '@/contexts/TransactionContext';
 import { TransactionType, PaymentMethod, Transaction, TransactionStatus } from '@/types/finance';
-import { cn } from '@/lib/utils';
+import { cn, formatCurrency } from '@/lib/utils';
+import { buildInstallmentSchedule } from '@/utils/orderInstallments';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -150,6 +151,8 @@ export const TransactionDialog: React.FC<TransactionDialogProps> = ({
     recurrenceType: 'count' as 'count' | 'until',
     repeatCount: 1,
     repeatUntil: undefined as Date | undefined,
+    isInstallment: false,
+    installmentCount: 2,
   });
 
   const locale = language === 'pt' ? ptBR : language === 'es' ? es : enUS;
@@ -181,6 +184,8 @@ export const TransactionDialog: React.FC<TransactionDialogProps> = ({
           recurrenceType: 'count',
           repeatCount: 1,
           repeatUntil: undefined,
+          isInstallment: false,
+          installmentCount: 2,
         });
       } else {
         setFormData({
@@ -204,6 +209,8 @@ export const TransactionDialog: React.FC<TransactionDialogProps> = ({
           recurrenceType: 'count',
           repeatCount: 1,
           repeatUntil: undefined,
+          isInstallment: false,
+          installmentCount: 2,
         });
       }
       setErrors({});
@@ -326,6 +333,40 @@ export const TransactionDialog: React.FC<TransactionDialogProps> = ({
         toast({
           title: "Lançamento Atualizado",
           description: "O lançamento foi atualizado com sucesso.",
+        });
+      } else if (formData.isInstallment && formData.installmentCount > 1) {
+        const slices = buildInstallmentSchedule({
+          totalAmount: formData.amount,
+          installments: formData.installmentCount,
+          firstDate: formData.date,
+          firstStatus: status,
+        });
+
+        for (const slice of slices) {
+          await addTransaction({
+            clientId: currentClient.id,
+            type: formData.type,
+            categoryId: formData.categoryId,
+            amount: slice.amount,
+            description: `${finalDescription} (${slice.index}/${slice.totalInstallments})`,
+            date: slice.date,
+            reference: formData.reference
+              ? `${formData.reference} - ${slice.index}/${slice.totalInstallments}`
+              : `${slice.index}/${slice.totalInstallments}`,
+            notes: formData.notes || undefined,
+            attachmentUrl: formData.attachmentUrl || undefined,
+            paymentMethod,
+            status: slice.status,
+            commissions: slice.index === 1 ? commissions : undefined,
+            customerId,
+            supplierId,
+            orderId,
+          });
+        }
+
+        toast({
+          title: "Parcelamento Criado",
+          description: `${formData.installmentCount} parcelas mensais registradas com sucesso.`,
         });
       } else {
         const recurrence = formData.isRecurring ? {
@@ -711,9 +752,67 @@ export const TransactionDialog: React.FC<TransactionDialogProps> = ({
             <div className="space-y-4 border-t pt-4">
               <div className="flex items-center space-x-2">
                 <Checkbox
+                  id="isInstallment"
+                  checked={formData.isInstallment}
+                  onCheckedChange={(checked) => {
+                    const enabled = !!checked;
+                    setFormData(prev => ({
+                      ...prev,
+                      isInstallment: enabled,
+                      isRecurring: enabled ? false : prev.isRecurring,
+                    }));
+                  }}
+                />
+                <Label htmlFor="isInstallment" className="font-medium cursor-pointer">
+                  Parcelar valor total (divide em parcelas mensais)
+                </Label>
+              </div>
+
+              {formData.isInstallment && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pl-6 border-l-2 border-primary/20 items-end">
+                  <div className="space-y-2">
+                    <Label htmlFor="installmentCount">Número de Parcelas</Label>
+                    <Select
+                      value={String(formData.installmentCount)}
+                      onValueChange={(val) =>
+                        setFormData(prev => ({ ...prev, installmentCount: Number(val) || 2 }))
+                      }
+                    >
+                      <SelectTrigger id="installmentCount">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 24].map((n) => (
+                          <SelectItem key={n} value={String(n)}>
+                            {n}x mensais
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="text-xs text-muted-foreground pb-2">
+                    Valor estimado:{' '}
+                    <strong className="text-foreground">
+                      {formData.installmentCount}x de{' '}
+                      {formatCurrency((formData.amount || 0) / Math.max(1, formData.installmentCount))}
+                      /mês
+                    </strong>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center space-x-2">
+                <Checkbox
                   id="isRecurring"
                   checked={formData.isRecurring}
-                  onCheckedChange={(checked) => updateFormField('isRecurring', !!checked)}
+                  onCheckedChange={(checked) => {
+                    const enabled = !!checked;
+                    setFormData(prev => ({
+                      ...prev,
+                      isRecurring: enabled,
+                      isInstallment: enabled ? false : prev.isInstallment,
+                    }));
+                  }}
                 />
                 <Label htmlFor="isRecurring" className="font-medium cursor-pointer">
                   Este lançamento se repete (Recorrência)

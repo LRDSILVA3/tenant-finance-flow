@@ -26,6 +26,11 @@ import {
 import { PaymentSettlementDialog } from '@/components/transactions/PaymentSettlementDialog';
 import { OrderReceiptDialog } from '@/components/orders/OrderReceiptDialog';
 import { generateOrderPdf } from '@/components/orders/OrderPdf';
+import {
+  cancelOrderLinkedTransactions,
+  formatPaymentMethodDisplay,
+  inferOrderInstallments,
+} from '@/utils/orderInstallments';
 import { generateCustomerStatementPdf } from '@/components/customers/CustomerStatementPdf';
 import { WhatsAppSendModal } from '@/components/whatsapp/WhatsAppSendModal';
 import { VehicleDialog } from '@/components/vehicles/VehicleDialog';
@@ -851,15 +856,20 @@ export const CustomerProfileDrawer: React.FC<CustomerProfileDrawerProps> = ({
         }
       }
 
-      // 2. Se houver transação financeira vinculada, exclui
-      if (order.transactionId) {
-        await supabase.from('transactions').delete().eq('id', order.transactionId);
-      }
+      // 2. Remove parcelas/lançamentos pendentes vinculados (preserva parcelas já recebidas)
+      const { keptPaidCount } = await cancelOrderLinkedTransactions({
+        orderId: order.id,
+        legacyTransactionId: order.transactionId,
+        removePaid: false,
+      });
 
       // 3. Atualiza pedido para 'cancelled'
       const { error } = await supabase
         .from('orders')
-        .update({ status: 'cancelled', transaction_id: null })
+        .update({
+          status: 'cancelled',
+          ...(keptPaidCount === 0 ? { transaction_id: null } : {}),
+        })
         .eq('id', order.id);
 
       if (error) throw error;
@@ -1468,7 +1478,12 @@ export const CustomerProfileDrawer: React.FC<CustomerProfileDrawerProps> = ({
                                     </div>
                                     <p className="text-[10.5px] text-muted-foreground mt-0.5">
                                       {formatDate(o.createdAt)} • Pagamento:{' '}
-                                      <strong className="text-foreground capitalize">{o.paymentMethod || 'Dinheiro'}</strong>
+                                      <strong className="text-foreground">
+                                        {formatPaymentMethodDisplay(o.paymentMethod, {
+                                          installments: inferOrderInstallments(o, customerTransactions),
+                                          notes: o.notes,
+                                        })}
+                                      </strong>
                                     </p>
                                   </div>
                                 </div>
@@ -1680,7 +1695,12 @@ export const CustomerProfileDrawer: React.FC<CustomerProfileDrawerProps> = ({
                                     <p className="text-[10.5px] text-muted-foreground mt-0.5">
                                       {formatDate(t.date)}
                                       {t.category ? ` • ${t.category}` : ''}
-                                      {t.paymentMethod ? ` • ${(t.paymentMethod).toUpperCase()}` : ''}
+                                      {t.paymentMethod
+                                        ? ` • ${formatPaymentMethodDisplay(t.paymentMethod, {
+                                            description: t.description,
+                                            reference: t.reference,
+                                          })}`
+                                        : ''}
                                       {t.notes ? ` • Obs: ${t.notes}` : ''}
                                     </p>
                                   </div>

@@ -15,6 +15,7 @@ import {
   TransactionStatus,
 } from '@/types/finance';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import { buildInstallmentSchedule } from '@/utils/orderInstallments';
 import {
   Dialog,
   DialogContent,
@@ -173,6 +174,10 @@ export const ServiceOrderDialog: React.FC<ServiceOrderDialogProps> = ({
   const [globalDiscount, setGlobalDiscount] = useState<number>(0);
   const [paymentMethod, setPaymentMethod] = useState<string>('cash');
   const [paymentStatus, setPaymentStatus] = useState<TransactionStatus>('pending');
+  const [osInstallments, setOsInstallments] = useState<number>(1);
+  const [osFirstDueDate, setOsFirstDueDate] = useState<string>(() =>
+    new Date().toISOString().split('T')[0]
+  );
   const [notes, setNotes] = useState('');
 
   // Scanner de Código de Barras / Leitor Móvel para Peças da OS
@@ -724,21 +729,58 @@ export const ServiceOrderDialog: React.FC<ServiceOrderDialogProps> = ({
         const servCat =
           incomeCats.find((c) => c.name.toLowerCase().includes('servi')) || incomeCats[0];
         if (servCat) {
-          const createdTx = await addTransaction({
-            clientId: currentClient.id,
-            type: 'income',
-            categoryId: servCat.id,
-            amount: grandTotal,
-            description: `Ordem de Serviço #${osNumber}: ${title.trim()}`,
-            date: new Date(),
-            reference: osNumber,
-            notes: `OS com ${servicesList.length} serviços e ${productsList.length} peças.`,
-            paymentMethod: (paymentMethod as any) || 'cash',
-            status: paymentStatus,
-            customerId: customerId !== 'none' ? customerId : undefined,
-          });
-          if (createdTx && (createdTx as any).id) {
-            transactionId = (createdTx as any).id;
+          const supportsInstallments =
+            paymentMethod === 'card' ||
+            paymentMethod === 'credit_card' ||
+            paymentMethod === 'crediario';
+          const activeInstallments = supportsInstallments ? Math.max(1, osInstallments) : 1;
+
+          if (activeInstallments > 1) {
+            const firstDate = osFirstDueDate
+              ? new Date(`${osFirstDueDate}T00:00:00`)
+              : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+            const slices = buildInstallmentSchedule({
+              totalAmount: grandTotal,
+              installments: activeInstallments,
+              firstDate,
+              firstStatus: 'pending',
+            });
+
+            for (const slice of slices) {
+              const createdTx = await addTransaction({
+                clientId: currentClient.id,
+                type: 'income',
+                categoryId: servCat.id,
+                amount: slice.amount,
+                description: `Ordem de Serviço #${osNumber} (${slice.index}/${slice.totalInstallments}): ${title.trim()}`,
+                date: slice.date,
+                reference: `${osNumber} - ${slice.index}/${slice.totalInstallments}`,
+                notes: `OS com ${servicesList.length} serviços e ${productsList.length} peças.`,
+                paymentMethod: (paymentMethod as any) || 'cash',
+                status: slice.status,
+                customerId: customerId !== 'none' ? customerId : undefined,
+              });
+              if (slice.index === 1 && createdTx && (createdTx as any).id) {
+                transactionId = (createdTx as any).id;
+              }
+            }
+          } else {
+            const createdTx = await addTransaction({
+              clientId: currentClient.id,
+              type: 'income',
+              categoryId: servCat.id,
+              amount: grandTotal,
+              description: `Ordem de Serviço #${osNumber}: ${title.trim()}`,
+              date: new Date(),
+              reference: osNumber,
+              notes: `OS com ${servicesList.length} serviços e ${productsList.length} peças.`,
+              paymentMethod: (paymentMethod as any) || 'cash',
+              status: paymentStatus,
+              customerId: customerId !== 'none' ? customerId : undefined,
+            });
+            if (createdTx && (createdTx as any).id) {
+              transactionId = (createdTx as any).id;
+            }
           }
         }
       }
@@ -1781,6 +1823,7 @@ export const ServiceOrderDialog: React.FC<ServiceOrderDialogProps> = ({
                         <SelectItem value="pix">PIX</SelectItem>
                         <SelectItem value="card">Cartão</SelectItem>
                         <SelectItem value="boleto">Boleto</SelectItem>
+                        <SelectItem value="crediario">Crediário Próprio</SelectItem>
                         {(customPaymentMethods || []).map((m) => (
                           <SelectItem key={m.id} value={m.name.toLowerCase()}>
                             {m.name}
@@ -1806,6 +1849,55 @@ export const ServiceOrderDialog: React.FC<ServiceOrderDialogProps> = ({
                     </Select>
                   </div>
                 </div>
+
+                {(paymentMethod === 'card' ||
+                  paymentMethod === 'credit_card' ||
+                  paymentMethod === 'crediario') && (
+                  <div className="grid grid-cols-2 gap-2 p-2 rounded-md bg-muted/40 border">
+                    <div>
+                      <Label className="text-[11px] font-semibold">Parcelas</Label>
+                      <Select
+                        value={String(osInstallments)}
+                        onValueChange={(v) => {
+                          const n = Number(v);
+                          setOsInstallments(n);
+                          if (n > 1) setPaymentStatus('pending');
+                        }}
+                      >
+                        <SelectTrigger className="h-8 text-xs mt-1">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="1">1x (À vista)</SelectItem>
+                          {[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
+                            <SelectItem key={n} value={String(n)}>
+                              {n}x mensais
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {osInstallments > 1 && (
+                      <div>
+                        <Label className="text-[11px] font-semibold">1ª Parcela</Label>
+                        <Input
+                          type="date"
+                          value={osFirstDueDate}
+                          onChange={(e) => setOsFirstDueDate(e.target.value)}
+                          className="h-8 text-xs mt-1"
+                        />
+                      </div>
+                    )}
+                    {osInstallments > 1 && (
+                      <p className="col-span-2 text-[11px] text-muted-foreground">
+                        Lançamentos futuros:{' '}
+                        <strong className="text-foreground">
+                          {osInstallments}x de {formatCurrency(grandTotal / osInstallments)}/mês
+                        </strong>
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 <div>
                   <Label className="text-xs font-semibold">Observações Internas</Label>

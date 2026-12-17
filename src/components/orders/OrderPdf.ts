@@ -5,10 +5,12 @@ import autoTable from 'jspdf-autotable';
 import { Order } from '@/types/finance';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { getPdfSettings, hexToRgb } from '@/lib/pdfCustomization';
+import { formatPaymentMethodDisplay, inferOrderInstallments } from '@/utils/orderInstallments';
 
 export const generateOrderPdf = (
   order: Order,
-  companyNameParam?: string
+  companyNameParam?: string,
+  installmentsParam?: number
 ) => {
   const doc = new jsPDF();
   const pdfSettings = getPdfSettings(order.clientId);
@@ -98,7 +100,10 @@ export const generateOrderPdf = (
   doc.setFontSize(8.5);
   doc.setTextColor(71, 85, 105);
   
-  const paymentMethodStr = (order.paymentMethod || 'Dinheiro').toUpperCase();
+  const paymentMethodStr = formatPaymentMethodDisplay(order.paymentMethod, {
+    installments: installmentsParam ?? inferOrderInstallments(order),
+    notes: order.notes,
+  }).toUpperCase();
   const paymentStatusStr = order.paymentStatus === 'paid' ? 'PAGO' : 'PENDENTE / A PRAZO';
   doc.text(`Forma: ${paymentMethodStr} (${paymentStatusStr})`, 115, 52);
 

@@ -18,6 +18,7 @@ import { ServiceTypeDialog } from '@/components/schedule/ServiceTypeDialog';
 import { CustomerPickerDialog } from '@/components/pos/CustomerPickerDialog';
 import { CollaboratorPickerDialog } from '@/components/pos/CollaboratorPickerDialog';
 import { getColorHex } from '@/utils/colorUtils';
+import { buildInstallmentSchedule } from '@/utils/orderInstallments';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -170,6 +171,12 @@ export const StorePos: React.FC<{ onBackToOrders?: () => void }> = ({ onBackToOr
     format(addDays(new Date(), 30), 'yyyy-MM-dd')
   );
   const [crediarioLimitAuthorized, setCrediarioLimitAuthorized] = useState<boolean>(false);
+
+  // Estados de Parcelamento no Cartão
+  const [cardInstallments, setCardInstallments] = useState<number>(1);
+  const [cardFirstDueDate, setCardFirstDueDate] = useState<string>(() =>
+    format(new Date(), 'yyyy-MM-dd')
+  );
 
   // Modo Comandas / Atendimentos Simultâneos
   const comandasStorageKey = `tf_pos_comandas_${currentClient?.id || 'default'}`;
@@ -344,6 +351,8 @@ export const StorePos: React.FC<{ onBackToOrders?: () => void }> = ({ onBackToOr
     setCrediarioInstallments(1);
     setCrediarioFirstDueDate(format(addDays(new Date(), 30), 'yyyy-MM-dd'));
     setCrediarioLimitAuthorized(false);
+    setCardInstallments(1);
+    setCardFirstDueDate(format(new Date(), 'yyyy-MM-dd'));
 
     try {
       localStorage.setItem(comandasStorageKey, JSON.stringify(result));
@@ -852,7 +861,9 @@ export const StorePos: React.FC<{ onBackToOrders?: () => void }> = ({ onBackToOr
       const orderNumber = `PED-${Math.floor(100000 + Math.random() * 900000)}`;
       const selectedCustomer = customers.find((c) => c.id === selectedCustomerId);
       const selectedCollaborator = collaborators.find((c) => c.id === selectedCollaboratorId);
-      const actualPaymentStatus: TransactionStatus = paymentMethod === 'crediario' ? 'pending' : paymentStatus;
+      const isCardParcelado = (paymentMethod === 'card' || paymentMethod === 'credit_card') && cardInstallments > 1;
+      const actualPaymentStatus: TransactionStatus =
+        paymentMethod === 'crediario' || isCardParcelado ? 'pending' : paymentStatus;
 
       // 2. Cria Lançamento Financeiro se faturado
       let transactionId: string | undefined = undefined;
@@ -884,25 +895,41 @@ export const StorePos: React.FC<{ onBackToOrders?: () => void }> = ({ onBackToOr
             })
             .join(', ');
 
-          if (paymentMethod === 'crediario' && crediarioInstallments > 1) {
-            const baseInstAmount = Math.floor((grandTotal / crediarioInstallments) * 100) / 100;
-            const remainder = Math.round((grandTotal - baseInstAmount * crediarioInstallments) * 100) / 100;
+          const activeInstallments =
+            paymentMethod === 'crediario'
+              ? crediarioInstallments
+              : (paymentMethod === 'card' || paymentMethod === 'credit_card')
+                ? cardInstallments
+                : 1;
 
-            for (let i = 1; i <= crediarioInstallments; i++) {
-              const instAmount = i === crediarioInstallments ? baseInstAmount + remainder : baseInstAmount;
-              const instDueDate = addMonths(parseISO(crediarioFirstDueDate), i - 1);
+          if (activeInstallments > 1) {
+            const firstDue =
+              paymentMethod === 'crediario'
+                ? parseISO(crediarioFirstDueDate)
+                : parseISO(cardFirstDueDate);
+            const slices = buildInstallmentSchedule({
+              totalAmount: grandTotal,
+              installments: activeInstallments,
+              firstDate: firstDue,
+              firstStatus: 'pending',
+            });
+            const labelPrefix =
+              paymentMethod === 'crediario' ? 'Venda Crediário' : 'Venda Cartão';
 
+            for (const slice of slices) {
               const createdTx = await addTransaction({
                 clientId: currentClient.id,
                 categoryId,
                 type: 'income',
-                amount: instAmount,
-                description: `Venda Crediário #${orderNumber} (${i}/${crediarioInstallments}) - ${selectedCustomer?.name}`,
-                date: instDueDate,
-                reference: `${orderNumber} - ${i}/${crediarioInstallments}`,
+                amount: slice.amount,
+                description: `${labelPrefix} #${orderNumber} (${slice.index}/${slice.totalInstallments}) - ${
+                  selectedCustomer ? selectedCustomer.name : 'Cliente Balcão'
+                }`,
+                date: slice.date,
+                reference: `${orderNumber} - ${slice.index}/${slice.totalInstallments}`,
                 notes: `Itens: ${itemsSummary}${notes ? ` | Obs: ${notes}` : ''}`,
-                paymentMethod: 'crediario',
-                status: 'pending',
+                paymentMethod: paymentMethod,
+                status: slice.status,
                 customerId: selectedCustomerId !== 'none' ? selectedCustomerId : undefined,
                 collaboratorId: selectedCollaboratorId !== 'none' ? selectedCollaboratorId : undefined,
               });
@@ -910,7 +937,7 @@ export const StorePos: React.FC<{ onBackToOrders?: () => void }> = ({ onBackToOr
               if (createdTx && (createdTx as any).id) {
                 createdTxIds.push((createdTx as any).id);
               }
-              if (i === 1 && createdTx && (createdTx as any).id) {
+              if (slice.index === 1 && createdTx && (createdTx as any).id) {
                 transactionId = (createdTx as any).id;
               }
             }
@@ -944,6 +971,17 @@ export const StorePos: React.FC<{ onBackToOrders?: () => void }> = ({ onBackToOr
         }
       }
 
+      const orderActiveInstallments =
+        paymentMethod === 'crediario'
+          ? crediarioInstallments
+          : (paymentMethod === 'card' || paymentMethod === 'credit_card')
+            ? cardInstallments
+            : 1;
+      const orderNotesWithInstallments =
+        orderActiveInstallments > 1
+          ? [notes.trim(), `[Parcelado em ${orderActiveInstallments}x]`].filter(Boolean).join(' | ')
+          : notes.trim() || null;
+
       // 3. Insere o registro em orders
       const { data: orderData, error: orderError } = await supabase
         .from('orders')
@@ -959,7 +997,7 @@ export const StorePos: React.FC<{ onBackToOrders?: () => void }> = ({ onBackToOr
           payment_method: paymentMethod,
           payment_status: actualPaymentStatus,
           transaction_id: transactionId || null,
-          notes: notes.trim() || null,
+          notes: orderNotesWithInstallments,
         })
         .select()
         .single();
@@ -1958,6 +1996,54 @@ export const StorePos: React.FC<{ onBackToOrders?: () => void }> = ({ onBackToOr
               </div>
             </div>
 
+            {/* Parcelamento no Cartão */}
+            {(paymentMethod === 'card' || paymentMethod === 'credit_card') && (
+              <div className="p-2.5 bg-blue-500/10 border border-blue-500/30 rounded-lg space-y-2 text-xs animate-fade-in">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label className="text-[10px] text-muted-foreground">Parcelas no Cartão</Label>
+                    <Select
+                      value={String(cardInstallments)}
+                      onValueChange={(v) => setCardInstallments(Number(v))}
+                    >
+                      <SelectTrigger className="h-7 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="1">1x (À vista / Débito)</SelectItem>
+                        {[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
+                          <SelectItem key={n} value={String(n)}>
+                            {n}x mensais
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {cardInstallments > 1 && (
+                    <div>
+                      <Label className="text-[10px] text-muted-foreground">1º Recebimento</Label>
+                      <Input
+                        type="date"
+                        value={cardFirstDueDate}
+                        onChange={(e) => setCardFirstDueDate(e.target.value)}
+                        className="h-7 text-xs"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {cardInstallments > 1 && (
+                  <div className="text-[10px] text-muted-foreground text-center bg-background/60 py-1 rounded">
+                    Lançamentos futuros:{' '}
+                    <strong className="text-foreground">
+                      {cardInstallments}x de {formatCurrency(grandTotal / cardInstallments)}/mês
+                    </strong>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Bloco de Crediário Próprio / Fiado Moderno */}
             {paymentMethod === 'crediario' && (
               <div className="p-2.5 bg-purple-500/10 border border-purple-500/30 rounded-lg space-y-2 text-xs animate-fade-in">
@@ -2253,11 +2339,11 @@ export const StorePos: React.FC<{ onBackToOrders?: () => void }> = ({ onBackToOr
                     : paymentMethod === 'cash'
                     ? 'Dinheiro'
                     : paymentMethod === 'card'
-                    ? 'Cartão'
+                    ? `Cartão${cardInstallments > 1 ? ` (${cardInstallments}x)` : ''}`
                     : paymentMethod === 'crediario'
-                    ? 'Crediário Próprio'
+                    ? `Crediário Próprio${crediarioInstallments > 1 ? ` (${crediarioInstallments}x)` : ''}`
                     : paymentMethod === 'credit_card'
-                    ? 'Cartão de Crédito'
+                    ? `Cartão de Crédito${cardInstallments > 1 ? ` (${cardInstallments}x)` : ''}`
                     : paymentMethod === 'debit_card'
                     ? 'Cartão de Débito'
                     : paymentMethod === 'bank_slip'
