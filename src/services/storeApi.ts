@@ -90,7 +90,8 @@ export interface StoreSettings {
   accept_cash_on_delivery: boolean;
   accept_whatsapp_checkout: boolean;
   pix_key?: string | null;
-  is_currently_open: boolean;
+  is_currently_open?: boolean;
+  is_open_now?: boolean;
   auto_deduct_stock_on_order: boolean;
 }
 

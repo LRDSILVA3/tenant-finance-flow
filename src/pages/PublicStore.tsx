@@ -579,12 +579,12 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
                 <Badge
                   variant="outline"
                   className={
-                    store.is_currently_open
+                    (store.is_currently_open ?? store.is_open_now)
                       ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
                       : 'border-destructive/40 bg-destructive/10 text-destructive'
                   }
                 >
-                  {store.is_currently_open ? 'Aberta agora' : 'Fechada no momento'}
+                  {(store.is_currently_open ?? store.is_open_now) ? 'Aberta agora' : 'Fechada no momento'}
                 </Badge>
               </div>
               {store.bio_description && (
@@ -963,18 +963,20 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
 
                 <Button
                   type="button"
-                  disabled={!store.is_currently_open || selectedVariant.current_stock <= 0}
+                  disabled={!(store.is_currently_open ?? store.is_open_now ?? true) || selectedVariant.current_stock <= 0}
                   onClick={handleAddToCart}
                   className="flex-1 text-white"
                   style={{ backgroundColor: brandColor }}
                 >
                   {selectedVariant.current_stock <= 0
                     ? 'Esgotado'
-                    : `Adicionar • ${formatCurrency(
-                        (getEffectivePrice(selectedVariant) +
-                          selectedOptions.reduce((s, o) => s + o.priceDelta, 0)) *
-                          modalQty,
-                      )}`}
+                    : !(store.is_currently_open ?? store.is_open_now ?? true)
+                      ? 'Loja fechada no momento'
+                      : `Adicionar • ${formatCurrency(
+                          (getEffectivePrice(selectedVariant) +
+                            selectedOptions.reduce((s, o) => s + o.priceDelta, 0)) *
+                            modalQty,
+                        )}`}
                 </Button>
               </DialogFooter>
             </>
