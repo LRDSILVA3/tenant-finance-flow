@@ -86,6 +86,8 @@ export interface StoreSettings {
   default_package_width_cm?: number;
   default_package_length_cm?: number;
   accept_pix: boolean;
+  accept_pay_on_delivery?: boolean;
+  accept_card_online?: boolean;
   accept_card_on_delivery: boolean;
   accept_cash_on_delivery: boolean;
   accept_whatsapp_checkout: boolean;

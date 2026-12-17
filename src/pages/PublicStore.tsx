@@ -141,6 +141,18 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
             setDeliveryType('pickup');
           }
         }
+        const canPayOnDelivery = Boolean(
+          res.store.accept_pay_on_delivery ??
+            res.store.accept_card_on_delivery ??
+            res.store.accept_cash_on_delivery,
+        );
+        if (!res.store.accept_pix) {
+          if (canPayOnDelivery) {
+            setPaymentMethod('pay_on_delivery');
+          } else if (res.store.accept_whatsapp_checkout) {
+            setPaymentMethod('whatsapp');
+          }
+        }
       } catch (err) {
         if (!active) return;
         setError(err instanceof Error ? err.message : 'Loja não encontrada.');
@@ -1364,7 +1376,9 @@ const PublicStore: React.FC<PublicStoreProps> = ({ customDomain }) => {
                         PIX
                       </button>
                     )}
-                    {(store.accept_card_on_delivery || store.accept_cash_on_delivery) && (
+                    {(store.accept_pay_on_delivery ??
+                      store.accept_card_on_delivery ??
+                      store.accept_cash_on_delivery) && (
                       <button
                         type="button"
                         onClick={() => setPaymentMethod('pay_on_delivery')}
