@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Loader2, Check, CreditCard, Sparkles, Building2, Mail, Lock, QrCode, Gift } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { getPlanFeatureItems, isRecommendedPlan } from '@/utils/planFeaturesDisplay';
 import { toast } from '@/hooks/use-toast';
 import { api } from '@/services/api';
 import { useAuth, clearAuthSession } from '@/hooks/useAuth';
@@ -649,17 +650,17 @@ export default function Onboarding() {
               <p className="text-muted-foreground">Selecione o plano ideal para o seu negócio</p>
             </div>
             
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {plans.map((plan) => (
                 <Card 
                   key={plan.id} 
                   className={cn(
-                    "cursor-pointer transition-all duration-200 hover:border-primary/50 relative shadow-sm",
+                    "cursor-pointer transition-all duration-200 hover:border-primary/50 relative shadow-sm flex flex-col",
                     selectedPlanId === plan.id && "border-primary ring-2 ring-primary ring-offset-2 scale-[1.02] shadow-md bg-primary/5"
                   )}
                   onClick={() => setSelectedPlanId(plan.id)}
                 >
-                  {plan.name === 'Avançado' && (
+                  {isRecommendedPlan(plan.name) && (
                     <div className="absolute -top-3 left-1/2 -translate-x-1/2">
                       <span className="bg-gradient-to-r from-primary to-indigo-600 text-white text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1 shadow-sm">
                         <Sparkles className="h-3 w-3" /> Recomendado
@@ -670,7 +671,7 @@ export default function Onboarding() {
                     <CardTitle>{plan.name}</CardTitle>
                     <CardDescription>{plan.description}</CardDescription>
                   </CardHeader>
-                  <CardContent className="space-y-4">
+                  <CardContent className="space-y-4 flex-1">
                     <div className="flex items-baseline gap-1">
                       <span className="text-3xl font-bold">R$ {plan.price.toFixed(2)}</span>
                       <span className="text-muted-foreground text-sm">/mês</span>
@@ -687,22 +688,25 @@ export default function Onboarding() {
                       </p>
                     )}
                     <ul className="space-y-2 pt-4 border-t">
-                      <li className="flex items-center gap-2 text-sm">
-                        <Check className="h-4 w-4 text-emerald-500" /> 
-                        Fluxo de caixa básico
-                      </li>
-                      <li className="flex items-center gap-2 text-sm">
-                        <Check className="h-4 w-4 text-emerald-500" /> 
-                        Relatórios & DRE Simplificado
-                      </li>
-                      <li className={cn("flex items-center gap-2 text-sm", !plan.features.payment_methods && "text-muted-foreground opacity-60")}>
-                        <Check className={cn("h-4 w-4", plan.features.payment_methods ? "text-emerald-500" : "opacity-0")} /> 
-                        Formas de Recebimento
-                      </li>
-                      <li className={cn("flex items-center gap-2 text-sm", !plan.features.commissions && "text-muted-foreground opacity-60")}>
-                        <Check className={cn("h-4 w-4", plan.features.commissions ? "text-emerald-500" : "opacity-0")} /> 
-                        Gestão de Comissões
-                      </li>
+                      {getPlanFeatureItems(plan).map((item, idx) => (
+                        <li
+                          key={idx}
+                          className={cn(
+                            'flex items-start gap-2 text-xs sm:text-sm',
+                            !item.included && 'text-muted-foreground opacity-50',
+                          )}
+                        >
+                          <Check
+                            className={cn(
+                              'h-4 w-4 shrink-0 mt-0.5',
+                              item.included ? 'text-emerald-500' : 'text-muted-foreground/30',
+                            )}
+                          />
+                          <span className={!item.included ? 'line-through' : undefined}>
+                            {item.text}
+                          </span>
+                        </li>
+                      ))}
                     </ul>
                   </CardContent>
                 </Card>

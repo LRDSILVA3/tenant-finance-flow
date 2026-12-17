@@ -117,6 +117,11 @@ export interface PlanFeatures {
   commissions: boolean;
   advanced_reports: boolean;
   whatsapp_ia: boolean;
+  inventory_pos?: boolean;
+  service_orders_schedule?: boolean;
+  online_store?: boolean;
+  nfse_integration?: boolean;
+  white_label_app?: boolean;
   max_collaborators?: number;
   max_recurring_transactions?: number;
 }

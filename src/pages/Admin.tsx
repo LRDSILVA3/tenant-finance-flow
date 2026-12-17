@@ -9,9 +9,10 @@ import { ClientOverview } from '@/components/admin/ClientOverview';
 import { BillingDashboard } from '@/components/admin/BillingDashboard';
 import { AdminSupport } from '@/components/admin/AdminSupport';
 import { AsaasSettings } from '@/components/admin/AsaasSettings';
+import { AdminAnnouncements } from '@/components/admin/AdminAnnouncements';
 import { Header } from '@/components/layout/Header';
 import { Navigation } from '@/components/layout/Navigation';
-import { ShieldCheck, CreditCard, Users, Loader2, DollarSign, Headset, Zap } from 'lucide-react';
+import { ShieldCheck, CreditCard, Users, Loader2, DollarSign, Headset, Zap, Megaphone } from 'lucide-react';
 
 const Admin: React.FC = () => {
   const { userProfile, authLoading, isAuthenticated } = useFinance();
@@ -45,7 +46,7 @@ const Admin: React.FC = () => {
         </div>
 
         <Tabs defaultValue="billing" className="w-full">
-          <TabsList className="grid w-full grid-cols-2 sm:grid-cols-5 max-w-4xl h-auto p-1 gap-1">
+          <TabsList className="grid w-full grid-cols-2 sm:grid-cols-6 max-w-5xl h-auto p-1 gap-1">
             <TabsTrigger value="billing" className="flex items-center gap-2">
               <DollarSign className="h-4 w-4" />
               Faturamento
@@ -57,6 +58,10 @@ const Admin: React.FC = () => {
             <TabsTrigger value="plans" className="flex items-center gap-2">
               <CreditCard className="h-4 w-4" />
               Planos
+            </TabsTrigger>
+            <TabsTrigger value="announcements" className="flex items-center gap-2">
+              <Megaphone className="h-4 w-4 text-primary" />
+              Avisos & Modais
             </TabsTrigger>
             <TabsTrigger value="asaas" className="flex items-center gap-2">
               <Zap className="h-4 w-4 text-blue-500" />
@@ -78,6 +83,10 @@ const Admin: React.FC = () => {
           
           <TabsContent value="plans" className="mt-6">
             <PlanManagement />
+          </TabsContent>
+
+          <TabsContent value="announcements" className="mt-6">
+            <AdminAnnouncements />
           </TabsContent>
 
           <TabsContent value="asaas" className="mt-6">

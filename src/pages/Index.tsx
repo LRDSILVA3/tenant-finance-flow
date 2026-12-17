@@ -15,7 +15,10 @@ import {
   playNewOrderChime,
 } from '@/services/storeApi';
 import { toast } from '@/hooks/use-toast';
-import { BellRing, ChevronRight, Search } from 'lucide-react';
+import { BellRing, ChevronRight, Search, Lock, Sparkles } from 'lucide-react';
+import { useFeatureAccess } from '@/hooks/useFeatureAccess';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dashboard } from '@/components/dashboard/Dashboard';
 import { Settings } from '@/components/settings/Settings';
 import { Transactions } from '@/components/transactions/Transactions';
@@ -34,6 +37,8 @@ import { StoreManager } from '@/components/store/StoreManager';
 import { Loader2 } from 'lucide-react';
 import { SystemTour } from '@/components/layout/SystemTour';
 import { BusinessTutorialDialog } from '@/components/tutorials/BusinessTutorialDialog';
+import { AnnouncementLoginModal } from '@/components/announcements/AnnouncementLoginModal';
+import { announcementsApi, PlatformAnnouncement } from '@/services/announcementsApi';
 import { cn } from '@/lib/utils';
 
 type View = AppView;
@@ -55,10 +60,13 @@ const Index: React.FC = () => {
   const [currentView, setCurrentView] = useState<View>('dashboard');
   const [scheduleCustomerId, setScheduleCustomerId] = useState<string | undefined>(undefined);
   const [activeReportTab, setActiveReportTab] = useState<string>('dre');
+  const [settingsInitialTab, setSettingsInitialTab] = useState<string>('general');
   const [isTourOpen, setIsTourOpen] = useState(false);
   const [isTutorialsOpen, setIsTutorialsOpen] = useState(false);
   const [isCommandOpen, setIsCommandOpen] = useState(false);
   const [pendingOnlineOrdersCount, setPendingOnlineOrdersCount] = useState(0);
+  const [pendingAnnouncements, setPendingAnnouncements] = useState<PlatformAnnouncement[]>([]);
+  const { canAccessView, planName } = useFeatureAccess();
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem('tf_sidebar_collapsed') === 'true';
@@ -126,6 +134,47 @@ const Index: React.FC = () => {
     };
   }, [isAuthenticated, currentClient?.id]);
 
+  // Fetch pending platform announcements on login & listen for live admin broadcasts
+  useEffect(() => {
+    if (!isAuthenticated || authLoading) {
+      setPendingAnnouncements([]);
+      return;
+    }
+
+    let active = true;
+    announcementsApi
+      .listPending(businessSegment)
+      .then((list) => {
+        if (active && list.length > 0) {
+          setPendingAnnouncements(list);
+        }
+      })
+      .catch(() => {});
+
+    const unsubscribe = subscribeStoreChannel(
+      'platform_announcements',
+      (event, payload) => {
+        if (event === 'announcement_published' && payload?.announcement) {
+          const incoming = payload.announcement as PlatformAnnouncement;
+          const targets = Array.isArray(incoming.targetSegments)
+            ? incoming.targetSegments
+            : ['all'];
+          if (targets.includes('all') || targets.includes(businessSegment)) {
+            setPendingAnnouncements((prev) =>
+              prev.some((a) => a.id === incoming.id) ? prev : [incoming, ...prev],
+            );
+          }
+        }
+      },
+      true,
+    );
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [isAuthenticated, authLoading, businessSegment]);
+
   useEffect(() => {
     (window as any).__setView = (view: View, reportTab?: string) => {
       setCurrentView(view);
@@ -185,6 +234,39 @@ const Index: React.FC = () => {
   const renderView = () => {
     if (clients.length === 0) return null;
 
+    if (!canAccessView(currentView)) {
+      return (
+        <div className="max-w-lg mx-auto my-12">
+          <Card className="border-primary/20 shadow-md text-center">
+            <CardHeader className="space-y-2">
+              <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary">
+                <Lock className="h-6 w-6" />
+              </div>
+              <CardTitle>Módulo disponível em planos superiores</CardTitle>
+              <CardDescription>
+                Seu plano atual (<strong>{planName}</strong>) não inclui este recurso. Faça upgrade para liberar Estoque, PDV, Ordens de Serviço ou Loja Online.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col sm:flex-row gap-2 justify-center">
+              <Button variant="outline" onClick={() => setCurrentView('dashboard')}>
+                Voltar ao Início
+              </Button>
+              <Button
+                className="gap-2"
+                onClick={() => {
+                  setSettingsInitialTab('subscription');
+                  setCurrentView('settings');
+                }}
+              >
+                <Sparkles className="h-4 w-4" />
+                Ver Planos e Fazer Upgrade
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      );
+    }
+
     switch (currentView) {
       case 'dashboard':
         return (
@@ -209,7 +291,7 @@ const Index: React.FC = () => {
       case 'reports':
         return <Reports activeTab={activeReportTab} onTabChange={setActiveReportTab} />;
       case 'settings':
-        return <Settings />;
+        return <Settings initialTab={settingsInitialTab} />;
       case 'transactions':
         return <Transactions />;
       case 'receivables':
@@ -337,6 +419,21 @@ const Index: React.FC = () => {
         open={isTutorialsOpen}
         onOpenChange={setIsTutorialsOpen}
         onNavigateToView={(view) => setCurrentView(view as View)}
+      />
+
+      <AnnouncementLoginModal
+        announcements={pendingAnnouncements}
+        onCloseAll={() => setPendingAnnouncements([])}
+        onDismissOne={(id) =>
+          setPendingAnnouncements((prev) => prev.filter((item) => item.id !== id))
+        }
+        onNavigateView={(view) => {
+          const viewMap: Record<string, View> = {
+            store: 'online_store',
+            pos: 'store_pos',
+          };
+          setCurrentView((viewMap[view] || view) as View);
+        }}
       />
     </div>
   );

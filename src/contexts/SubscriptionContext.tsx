@@ -66,7 +66,7 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
             name: p.name,
             description: p.description,
             price: Number(p.price),
-            trialDays: p.trial_months,
+            trialDays: Number(p.trial_months) === 1 ? 7 : Number(p.trial_months || 0),
             features: p.features,
             isActive: p.is_active,
             createdAt: new Date(p.created_at),

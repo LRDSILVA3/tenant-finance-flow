@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Check, Loader2, Sparkles, ShieldCheck, XCircle, CreditCard, Gift } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { getPlanFeatureItems, isRecommendedPlan } from '@/utils/planFeaturesDisplay';
 import { format } from 'date-fns';
 import { PaymentModal } from './PaymentModal';
 import { ReferralProgramDialog } from '@/components/referrals/ReferralProgramDialog';
@@ -214,7 +215,7 @@ export const SubscriptionTab: React.FC = () => {
               "flex flex-col relative transition-all duration-200",
               isCurrent && "border-primary shadow-md scale-[1.02]"
             )}>
-              {plan.name === 'Avançado' && (
+              {isRecommendedPlan(plan.name) && (
                 <div className="absolute -top-3 left-1/2 -translate-x-1/2">
                   <Badge className="bg-gradient-to-r from-amber-500 to-orange-600 border-none">
                     <Sparkles className="h-3 w-3 mr-1" /> Melhor Valor
@@ -232,29 +233,25 @@ export const SubscriptionTab: React.FC = () => {
                 </div>
                 <div className="space-y-2 pt-4 border-t">
                   <ul className="space-y-2">
-                    <li className="flex items-center gap-2 text-sm">
-                      <Check className="h-4 w-4 text-emerald-500 shrink-0" />
-                      <span>{t.chartOfAccounts} & Lançamentos</span>
-                    </li>
-                    <li className="flex items-center gap-2 text-sm">
-                      <Check className="h-4 w-4 text-emerald-500 shrink-0" />
-                      <span>Relatórios Financeiros & DRE</span>
-                    </li>
-                    <li className={cn("flex items-center gap-2 text-sm", !plan.features.payment_methods && "text-muted-foreground opacity-50")}>
-                      <Check className={cn("h-4 w-4 text-emerald-500 shrink-0", !plan.features.payment_methods && "text-muted-foreground/30")} />
-                      <span>Formas de Pagamento Avançadas</span>
-                    </li>
-                    <li className={cn("flex items-center gap-2 text-sm", !plan.features.commissions && "text-muted-foreground opacity-50")}>
-                      <Check className={cn("h-4 w-4 text-emerald-500 shrink-0", !plan.features.commissions && "text-muted-foreground/30")} />
-                      <span>Gestão de Comissões e Equipe</span>
-                    </li>
-                    {/* <li className={cn("flex items-center gap-2 text-sm", !plan.features.whatsapp_ia && "text-muted-foreground opacity-50")}>
-                      <Check className={cn("h-4 w-4 text-emerald-500 shrink-0", !plan.features.whatsapp_ia && "text-muted-foreground/30")} />
-                      <span className="flex items-center gap-1 font-medium">
-                        Lançamento Inteligente via WhatsApp (IA)
-                        {plan.features.whatsapp_ia && <Sparkles className="h-3 w-3 text-amber-500 animate-pulse" />}
-                      </span>
-                    </li> */}
+                    {getPlanFeatureItems(plan).map((item, idx) => (
+                      <li
+                        key={idx}
+                        className={cn(
+                          'flex items-start gap-2 text-xs sm:text-sm',
+                          !item.included && 'text-muted-foreground opacity-50',
+                        )}
+                      >
+                        <Check
+                          className={cn(
+                            'h-4 w-4 shrink-0 mt-0.5',
+                            item.included ? 'text-emerald-500' : 'text-muted-foreground/30',
+                          )}
+                        />
+                        <span className={!item.included ? 'line-through' : undefined}>
+                          {item.text}
+                        </span>
+                      </li>
+                    ))}
                   </ul>
                 </div>
               </CardContent>

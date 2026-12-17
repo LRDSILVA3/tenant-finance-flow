@@ -31,58 +31,11 @@ import {
   FileSpreadsheet,
   Upload
 } from 'lucide-react';
-
-// Mapeamento de detalhes visuais e de exibição dos planos
-const planDisplayMetadata: Record<string, { description: string, features: { text: string, included: boolean }[], cta: string, popular: boolean }> = {
-  "Básico": {
-    description: "Ideal para autônomos e microempresas começando a organizar suas finanças.",
-    features: [
-      { text: "1 Usuário (Dono)", included: true },
-      { text: "Fluxo de caixa completo", included: true },
-      { text: "Importação de extratos (OFX/CSV)", included: true },
-      { text: "Relatórios & DRE Simplificado", included: true },
-      { text: "Exportação de relatórios em CSV", included: true },
-      { text: "Sem colaboradores", included: true },
-      { text: "Suporte por e-mail", included: true },
-      { text: "Controle de Múltiplas Empresas", included: false },
-      { text: "Gestão avançada de comissões", included: false },
-      { text: "Projeções e automações com IA", included: false },
-    ],
-    cta: "Começar Teste Grátis",
-    popular: false,
-  },
-  "Intermediário": {
-    description: "Perfeito para pequenas empresas com equipes em crescimento e fluxo constante.",
-    features: [
-      { text: "Até 1 Colaborador", included: true },
-      { text: "Importação de extratos (OFX/CSV)", included: true },
-      { text: "Controle de Múltiplas Empresas", included: true },
-      { text: "Gestão avançada de comissões", included: true },
-      { text: "Exportação de relatórios em CSV", included: true },
-      { text: "Suporte prioritário", included: true },
-      { text: "Dashboards e projeções avançadas", included: false },
-      { text: "Gerente de contas dedicado", included: false },
-    ],
-    cta: "Começar Teste Grátis",
-    popular: false,
-  },
-  "Avançado": {
-    description: "Para empresas que necessitam de automação robusta e recursos sem limites.",
-    features: [
-      { text: "Até 10 Colaboradores", included: true },
-      { text: "Importação de extratos (OFX/CSV)", included: true },
-      { text: "Controle de Múltiplas Empresas", included: true },
-      { text: "Gestão avançada de comissões", included: true },
-      { text: "Exportação de relatórios em CSV", included: true },
-      { text: "Dashboards e projeções avançadas", included: true },
-      { text: "Regras de segurança RLS reforçadas", included: true },
-      { text: "Gerente de contas dedicado", included: true },
-      { text: "Suporte 24/7 prioritário", included: true },
-    ],
-    cta: "Experimentar Plano Recomendado",
-    popular: true,
-  },
-};
+import {
+  FALLBACK_PLANS,
+  getPlanFeatureItems,
+  isRecommendedPlan,
+} from '@/utils/planFeaturesDisplay';
 
 const previewChartData = [
   { month: 'Jan', income: 18000, expense: 11000 },
@@ -117,51 +70,24 @@ export default function Landing() {
 
   const displayedPlans = React.useMemo(() => {
     if (!dbPlans || dbPlans.length === 0) {
-      // Fallback para quando o banco não tiver carregado ou retornado dados
-      return [
-        {
-          name: "Básico",
-          description: planDisplayMetadata["Básico"].description,
-          price: 0,
-          features: planDisplayMetadata["Básico"].features,
-          cta: planDisplayMetadata["Básico"].cta,
-          popular: false,
-        },
-        {
-          name: "Intermediário",
-          description: planDisplayMetadata["Intermediário"].description,
-          price: 49.90,
-          features: planDisplayMetadata["Intermediário"].features,
-          cta: planDisplayMetadata["Intermediário"].cta,
-          popular: false,
-        },
-        {
-          name: "Avançado",
-          description: planDisplayMetadata["Avançado"].description,
-          price: 99.90,
-          features: planDisplayMetadata["Avançado"].features,
-          cta: planDisplayMetadata["Avançado"].cta,
-          popular: true,
-        }
-      ];
+      return FALLBACK_PLANS.map((p) => ({
+        name: p.name,
+        description: p.description,
+        price: p.price,
+        features: getPlanFeatureItems(p),
+        cta: p.cta,
+        popular: p.popular,
+      }));
     }
 
-    return dbPlans.map(dbPlan => {
-      const meta = planDisplayMetadata[dbPlan.name] || {
-        description: dbPlan.description || "",
-        features: Object.entries(dbPlan.features).map(([k, v]) => ({ text: `${k}: ${v}`, included: true })),
-        cta: "Começar Agora",
-        popular: false
-      };
-      return {
-        name: dbPlan.name,
-        description: meta.description,
-        price: dbPlan.price,
-        features: meta.features,
-        cta: meta.cta,
-        popular: meta.popular
-      };
-    });
+    return dbPlans.map((dbPlan) => ({
+      name: dbPlan.name,
+      description: dbPlan.description || '',
+      price: dbPlan.price,
+      features: getPlanFeatureItems(dbPlan),
+      cta: isRecommendedPlan(dbPlan.name) ? 'Escolher Plano Recomendado' : 'Começar Agora',
+      popular: isRecommendedPlan(dbPlan.name),
+    }));
   }, [dbPlans]);
 
   const testimonials = [
@@ -520,7 +446,7 @@ export default function Landing() {
               </p>
             </div>
 
-            <div className="grid md:grid-cols-3 gap-8 max-w-6xl mx-auto items-stretch">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 max-w-7xl mx-auto items-stretch">
               {displayedPlans.map((plan, index) => (
                 <div
                   key={index}

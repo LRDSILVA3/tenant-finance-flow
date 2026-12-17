@@ -1442,7 +1442,7 @@ export const CustomerProfileDrawer: React.FC<CustomerProfileDrawerProps> = ({
                                       {formatDate(o.createdAt)} • Pagamento:{' '}
                                       <strong className="text-foreground">
                                         {formatPaymentMethodDisplay(o.paymentMethod, {
-                                          installments: inferOrderInstallments(o, customerTransactions),
+                                          installments: inferOrderInstallments(o, transactions),
                                           notes: o.notes,
                                         })}
                                       </strong>

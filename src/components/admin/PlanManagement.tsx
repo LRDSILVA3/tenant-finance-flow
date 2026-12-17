@@ -43,7 +43,7 @@ export const PlanManagement: React.FC = () => {
     }
   };
 
-  const updateFeature = (feature: keyof PlanFeatures, value: boolean) => {
+  const updateFeature = (feature: keyof PlanFeatures, value: boolean | number) => {
     if (!editingPlan) return;
     setEditingPlan({
       ...editingPlan,
@@ -121,6 +121,48 @@ export const PlanManagement: React.FC = () => {
                           <span className="text-xs">Relatórios</span>
                         </div>
                         <div className="flex items-center gap-2 mb-2">
+                          <Switch
+                            checked={Boolean(editingPlan.features.inventory_pos)}
+                            onCheckedChange={v => updateFeature('inventory_pos', v)}
+                          />
+                          <span className="text-xs">Estoque & PDV</span>
+                        </div>
+                        <div className="flex items-center gap-2 mb-2">
+                          <Switch
+                            checked={Boolean(editingPlan.features.service_orders_schedule)}
+                            onCheckedChange={v => updateFeature('service_orders_schedule', v)}
+                          />
+                          <span className="text-xs">OS & Agenda</span>
+                        </div>
+                        <div className="flex items-center gap-2 mb-2">
+                          <Switch
+                            checked={Boolean(editingPlan.features.online_store)}
+                            onCheckedChange={v => updateFeature('online_store', v)}
+                          />
+                          <span className="text-xs">Loja Online & Frete</span>
+                        </div>
+                        <div className="flex items-center gap-2 mb-2">
+                          <Switch
+                            checked={Boolean(editingPlan.features.nfse_integration)}
+                            onCheckedChange={v => updateFeature('nfse_integration', v)}
+                          />
+                          <span className="text-xs">NFS-e Asaas</span>
+                        </div>
+                        <div className="flex items-center gap-2 mb-2">
+                          <Switch
+                            checked={Boolean(editingPlan.features.whatsapp_ia)}
+                            onCheckedChange={v => updateFeature('whatsapp_ia', v)}
+                          />
+                          <span className="text-xs">WhatsApp IA</span>
+                        </div>
+                        <div className="flex items-center gap-2 mb-2">
+                          <Switch
+                            checked={Boolean(editingPlan.features.white_label_app)}
+                            onCheckedChange={v => updateFeature('white_label_app', v)}
+                          />
+                          <span className="text-xs">App Próprio White-Label</span>
+                        </div>
+                        <div className="flex items-center gap-2 mb-2">
                           <span className="text-xs w-24">Max Colabs:</span>
                           <Input
                             type="number"
@@ -147,13 +189,18 @@ export const PlanManagement: React.FC = () => {
                       </>
                     ) : (
                       <div className="flex flex-col gap-1">
-                        <div className="flex gap-2">
-                          {plan.features.payment_methods && <Sparkles className="h-4 w-4 text-blue-500" title="Recebimentos" />}
-                          {plan.features.commissions && <Sparkles className="h-4 w-4 text-amber-500" title="Comissões" />}
-                          {(plan.features.advanced_reports ?? true) && <Sparkles className="h-4 w-4 text-emerald-500" title="Relatórios" />}
+                        <div className="flex flex-wrap gap-1.5 text-[10px]">
+                          {plan.features.payment_methods && <span className="px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 font-medium">Financeiro</span>}
+                          {plan.features.commissions && <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 font-medium">Comissões</span>}
+                          {plan.features.inventory_pos && <span className="px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 font-medium">Estoque/PDV</span>}
+                          {plan.features.service_orders_schedule && <span className="px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-600 font-medium">OS/Agenda</span>}
+                          {plan.features.online_store && <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 font-medium">Loja Online</span>}
+                          {plan.features.nfse_integration && <span className="px-1.5 py-0.5 rounded bg-teal-500/10 text-teal-600 font-medium">NFS-e</span>}
+                          {plan.features.whatsapp_ia && <span className="px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-600 font-medium">WhatsApp IA</span>}
+                          {plan.features.white_label_app && <span className="px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-600 font-medium">App Próprio</span>}
                         </div>
                         <div className="text-[10px] text-muted-foreground">
-                          Colabs: {plan.features.max_collaborators ?? 0} | Rec: {plan.features.max_recurring_transactions ?? 1}
+                          Colabs: {(plan.features.max_collaborators ?? 0) >= 999 ? 'Ilimitados' : (plan.features.max_collaborators ?? 0)} | Rec: {plan.features.max_recurring_transactions ?? 1}
                         </div>
                       </div>
                     )}
